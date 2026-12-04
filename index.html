@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ISKREEN — TV Renting System | PUP Calauan Campus</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,400;0,500;0,600;0,700;0,800;1,600;1,800;1,900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- ================= LOGIN ================= -->
+  <section id="loginView" class="login-page">
+    <div class="login-card">
+      <div class="login-brand">
+        <div class="campus-bg" aria-hidden="true"></div>
+        <div class="login-brand-inner">
+          <div class="seal seal-lg"></div>
+          <h1 class="uni-name">POLYTECHNIC UNIVERSITY<br />OF THE PHILIPPINES</h1>
+          <p class="campus-name"><span>CALAUAN CAMPUS</span></p>
+          <div class="logo logo-xl"></div>
+          <p class="logo-sub">TV Renting System</p>
+          <p class="tagline">Rent <i>•</i> Learn <i>•</i> Present</p>
+        </div>
+        <div class="swoosh" aria-hidden="true"></div>
+      </div>
+
+      <div class="login-form-wrap">
+        <form id="loginForm" class="login-form" novalidate>
+          <h2>Welcome Back!</h2>
+          <p class="login-sub">Log in to your account</p>
+
+          <label class="input-icon">
+            <span class="ico" data-icon="user"></span>
+            <input type="text" id="loginId" placeholder="Email / Username" autocomplete="username" />
+          </label>
+          <label class="input-icon">
+            <span class="ico" data-icon="lock"></span>
+            <input type="password" id="loginPw" placeholder="Password" autocomplete="current-password" />
+            <button type="button" class="eye" id="togglePw" aria-label="Show password"><span data-icon="eyeOff"></span></button>
+          </label>
+
+          <p class="form-ok" id="loginOk" role="status" hidden></p>
+          <p class="form-error" id="loginError" role="alert"></p>
+
+          <button type="submit" class="btn btn-maroon btn-xl">Log In <span data-icon="arrow"></span></button>
+
+          <div class="divider"><span>or</span></div>
+
+          <div class="role-row" role="radiogroup" aria-label="Log in as">
+            <button type="button" class="role-btn active" data-role="user" role="radio" aria-checked="true">
+              <span data-icon="users"></span>
+              <span><b>User</b><small>(Student/Professor)</small></span>
+            </button>
+            <button type="button" class="role-btn" data-role="admin" role="radio" aria-checked="false">
+              <span data-icon="shield"></span>
+              <span><b>Admin</b></span>
+            </button>
+          </div>
+
+          <p class="login-foot">Don't have an account? <button type="button" class="text-link" data-auth="signup">Create account</button></p>
+        </form>
+
+        <!-- SIGN UP -->
+        <form id="signupForm" class="login-form" novalidate hidden>
+          <h2>Create Account</h2>
+          <p class="login-sub">For PUP Calauan students and staff</p>
+
+          <label class="input-icon">
+            <span class="ico" data-icon="user"></span>
+            <input type="text" id="suName" placeholder="Full name" autocomplete="name" />
+          </label>
+          <label class="input-icon">
+            <span class="ico" data-icon="userCircle"></span>
+            <input type="text" id="suUser" placeholder="Username" autocomplete="username" />
+          </label>
+          <label class="input-icon">
+            <span class="ico" data-icon="mail"></span>
+            <input type="email" id="suEmail" placeholder="Email" autocomplete="email" />
+          </label>
+          <div class="role-row" role="radiogroup" aria-label="I am a">
+            <button type="button" class="role-btn active" data-type="Student" role="radio" aria-checked="true">
+              <span data-icon="users"></span><span><b>Student</b></span>
+            </button>
+            <button type="button" class="role-btn" data-type="Professor" role="radio" aria-checked="false">
+              <span data-icon="user"></span><span><b>Professor</b></span>
+            </button>
+          </div>
+          <label class="input-icon">
+            <span class="ico" data-icon="idCard"></span>
+            <input type="text" id="suIdNo" placeholder="Student number (e.g. 2023-00123-CL-0)" />
+          </label>
+          <label class="input-icon">
+            <span class="ico" data-icon="lock"></span>
+            <input type="password" id="suPw"placeholder="Password (min. 4 characters)" autocomplete="new-password" />
+          </label>
+          <label class="input-icon">
+            <span class="ico" data-icon="lock"></span>
+            <input type="password" id="suPw2" placeholder="Confirm password" autocomplete="new-password" />
+          </label>
+
+          <p class="signup-note">The Admin will check that you're from PUP Calauan before your account can be used.</p>
+          <p class="form-error" id="signupError" role="alert"></p>
+
+          <button type="submit" class="btn btn-maroon btn-xl">Create Account <span data-icon="arrow"></span></button>
+
+          <p class="login-foot">Already have an account? <button type="button" class="text-link" data-auth="login">Log in</button></p>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= APP SHELL ================= -->
+  <div id="appView" class="app" hidden>
+    <aside class="sidebar" id="sidebar">
+      <div class="side-head">
+        <div class="seal seal-md"></div>
+        <p class="side-campus">PUP CALAUAN<br />CAMPUS</p>
+      </div>
+      <div class="side-logo">
+        <div class="logo logo-md"></div>
+        <p class="logo-sub sm">TV Renting System</p>
+      </div>
+      <nav class="side-nav" id="sideNav"></nav>
+      <button class="side-link logout" id="logoutBtn"><span data-icon="logout"></span>Logout</button>
+    </aside>
+    <div class="scrim" id="scrim"></div>
+
+    <main class="main">
+      <header class="topbar">
+        <button class="menu-btn" id="menuBtn" aria-label="Open menu"><span data-icon="menu"></span></button>
+        <div class="user-menu">
+          <button class="user-chip" id="userChip" aria-haspopup="true" aria-expanded="false">
+            <span class="avatar" data-icon="userCircle"></span>
+            <span id="helloText">Hello!</span>
+            <span data-icon="chevron" class="chev"></span>
+          </button>
+          <div class="dropdown" id="userDropdown" hidden>
+            <button data-go="account"><span data-icon="user"></span>My Account</button>
+            <button data-action="logout"><span data-icon="logout"></span>Logout</button>
+          </div>
+        </div>
+      </header>
+      <div class="content" id="content"></div>
+    </main>
+  </div>
+
+  <!-- MODAL -->
+  <div class="modal" id="modal" hidden>
+    <div class="modal-box" role="dialog" aria-modal="true">
+      <button class="modal-x" id="modalX" aria-label="Close">×</button>
+      <div id="modalContent"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <script src="script.js"></script>
+</body>
+</html>
