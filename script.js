@@ -1,6 +1,15 @@
 // ===== ISKREEN — TV Renting System · PUP Calauan Campus =====
-// The page talks to the PHP API (api/api.php), which stores everything in MySQL.
-// Start the site with start-iskreen.bat so the API is running.
+// Two ways to run the back end:
+//  1. GitHub Pages + Supabase: fill in SUPABASE_URL and SUPABASE_ANON_KEY below.
+//     All data and rules live in the Supabase database (supabase/iskreen.sql).
+//  2. Laptop + MySQL: leave them empty and start the PHP API with start-iskreen.bat.
+
+// From Supabase: Project Settings → API (or "Connect"). The anon key is meant to be public;
+// the database only lets it call the ISKREEN function, which checks every rule.
+const SUPABASE_URL = "";        // e.g. "https://abcdefghijklm.supabase.co"
+const SUPABASE_ANON_KEY = "";   // the "anon" / "public" key (starts with eyJ... or sb_publishable_...)
+const USE_SUPABASE = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
+const TOKEN_KEY = "iskreen_session_token";
 
 // When the page is opened with VS Code Live Server (port 5500/5501), it can't run PHP,
 // so send requests to the ISKREEN PHP server started by start-iskreen.bat (port 8000).
@@ -14,8 +23,8 @@ const START_HINT = "Double-click start-iskreen.bat and keep its black window ope
 // When this is filled in, visitors who open the GitHub Pages link are sent there automatically.
 const LIVE_SITE_URL = "";
 
-// The GitHub Pages copy can't run PHP or MySQL, so it can only show the design.
-const IS_STATIC_PREVIEW = /\.github\.io$/i.test(location.hostname);
+// Without Supabase, the GitHub Pages copy can't log in (it can't run PHP or MySQL).
+const IS_STATIC_PREVIEW = /\.github\.io$/i.test(location.hostname) && !USE_SUPABASE;
 if (IS_STATIC_PREVIEW && LIVE_SITE_URL) location.replace(LIVE_SITE_URL);
 
 // ---------------------------------------------------------------- Icons
@@ -105,6 +114,42 @@ function timeAgo(ts) {
 let db = { users: [], tvs: [], rentals: [], notifications: [] };
 
 async function api(action, data) {
+  return USE_SUPABASE ? supabaseApi(action, data) : phpApi(action, data);
+}
+
+// Supabase: every action goes to the database function public.iskreen_api.
+// The login session is a random token kept in this browser.
+async function supabaseApi(action, data) {
+  let res, json;
+  try {
+    res = await fetch(`${SUPABASE_URL.replace(/\/+$/, "")}/rest/v1/rpc/iskreen_api`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
+      body: JSON.stringify({ p_action: action, p_token: localStorage.getItem(TOKEN_KEY), p_data: data || {} }),
+    });
+  } catch {
+    throw new Error("Can't reach the ISKREEN database. Check your internet connection and try again.");
+  }
+  try { json = await res.json(); } catch { json = null; }
+  if (!res.ok) {
+    // Errors from Supabase itself (wrong key, database script not run yet, ...)
+    const hint = res.status === 404 ? " Run supabase/iskreen.sql in the Supabase SQL Editor first." : "";
+    throw new Error(`Database error (${res.status}): ${json?.message || "unknown"}.${hint}`);
+  }
+  if (json?.error) {
+    if (json.status === 401) localStorage.removeItem(TOKEN_KEY);
+    const err = new Error(json.error);
+    err.status = json.status;
+    throw err;
+  }
+  if (json?.token) localStorage.setItem(TOKEN_KEY, json.token);
+  if (action === "logout") localStorage.removeItem(TOKEN_KEY);
+  if (json && "user" in json) applyState(json);
+  return json;
+}
+
+// Laptop: the PHP API started by start-iskreen.bat, which uses MySQL.
+async function phpApi(action, data) {
   const opts = data === undefined
     ? { credentials: "include" }
     : { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) };
@@ -260,6 +305,7 @@ function showApp() {
 }
 async function logout() {
   try { await api("logout", {}); } catch { /* still log out locally */ }
+  localStorage.removeItem(TOKEN_KEY);
   me = null;
   db = { users: [], tvs: [], rentals: [], notifications: [], settings: {} };
   modalLocked = false;

@@ -60,7 +60,15 @@ To restore: MySQL Workbench → *Server → Data Import → Import from Self-Con
 
 ## Putting it online
 
-GitHub Pages can't run PHP or MySQL, so the working system goes on a **PHP 8 + MySQL web host** (free example: InfinityFree).
+### Option A — GitHub Pages + Supabase (recommended)
+
+GitHub Pages hosts the website; a free **Supabase** database stores the data and checks every rule.
+Follow **[supabase/SETUP.md](supabase/SETUP.md)**: create a Supabase project, run `supabase/iskreen.sql`
+in its SQL Editor, then put the Project URL and anon key at the top of `script.js` and push.
+
+### Option B — PHP + MySQL web host
+
+The same system can instead run on a **PHP 8 + MySQL web host** (free example: InfinityFree).
 
 1. Double-click **`export-for-hosting.bat`**. It creates a `deploy/` folder (not uploaded to GitHub) with:
    - `iskreen-upload.zip`: the website files to upload into the host's `htdocs` folder,
