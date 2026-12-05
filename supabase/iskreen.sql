@@ -262,6 +262,14 @@ begin
   end loop;
 end $$;
 
+-- Password rule: 8+ characters with at least one letter and one number.
+create or replace function iskreen.check_password(p text) returns void language plpgsql as $$
+begin
+  if length(coalesce(p, '')) < 8 or p !~ '[A-Za-z]' or p !~ '[0-9]' then
+    perform iskreen.fail('Password needs at least 8 characters, with letters and numbers.');
+  end if;
+end $$;
+
 create or replace function iskreen.find_user(p_id int) returns iskreen.users language plpgsql as $$
 declare v iskreen.users;
 begin
@@ -360,7 +368,7 @@ begin
     v_pass := coalesce(d->>'password', '');
     if v_name = '' or v_username = '' or v_email = '' or v_id_no = '' or v_pass = '' then perform iskreen.fail('Please fill in all fields.'); end if;
     perform iskreen.validate_user_fields(v_username, v_email, v_id_no, v_type, true);
-    if length(v_pass) < 4 then perform iskreen.fail('Password needs at least 4 characters.'); end if;
+    perform iskreen.check_password(v_pass);
     perform iskreen.check_unique(v_username, v_email, v_id_no);
     insert into users (name, username, email, id_no, password_hash, role, type, status)
     values (v_name, v_username, v_email, v_id_no, crypt(v_pass, gen_salt('bf', 10)), 'user', v_type, 'pending');
@@ -378,9 +386,8 @@ begin
     me := iskreen.require_user(p_token);
     if me.password_hash <> crypt(coalesce(d->>'old', ''), me.password_hash) then perform iskreen.fail('Current password is incorrect.'); end if;
     v_new := coalesce(d->>'new', '');
-    if length(v_new) < 4 then perform iskreen.fail('New password needs at least 4 characters.'); end if;
+    perform iskreen.check_password(v_new);
     if me.password_hash = crypt(v_new, me.password_hash) then perform iskreen.fail('Please choose a different password from your current one.'); end if;
-    if me.role = 'admin' and length(v_new) < 8 then perform iskreen.fail('Admin passwords need at least 8 characters.'); end if;
     update users set password_hash = crypt(v_new, gen_salt('bf', 10)), must_change_password = false, reset_requested_at = null where id = me.id;
     select * into me from users where id = me.id;
     return iskreen.state(me);
@@ -522,7 +529,7 @@ begin
     v_type := case when d->>'type' = 'Professor' then 'Professor' else 'Student' end;
     if v_name = '' or v_username = '' or v_pass = '' then perform iskreen.fail('Name, username and password are required.'); end if;
     perform iskreen.validate_user_fields(v_username, v_email, v_id_no, v_type, false);
-    if length(v_pass) < 4 then perform iskreen.fail('Password needs at least 4 characters.'); end if;
+    perform iskreen.check_password(v_pass);
     perform iskreen.check_unique(v_username, v_email, v_id_no);
     insert into users (name, username, email, id_no, password_hash, role, type, status, must_change_password, approved_at)
     values (v_name, v_username, nullif(v_email, ''), nullif(v_id_no, ''), crypt(v_pass, gen_salt('bf', 10)), 'user', v_type, 'approved', true, now());

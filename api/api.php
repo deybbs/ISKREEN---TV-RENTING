@@ -79,7 +79,7 @@ try {
             $pass = (string)($in['password'] ?? '');
             if ($name === '' || $username === '' || $email === '' || $idNo === '' || $pass === '') fail('Please fill in all fields.');
             validate_user_fields($username, $email, $idNo, $type, true);
-            if (strlen($pass) < 4) fail('Password needs at least 4 characters.');
+            check_password($pass);
             check_unique($username, $email, $idNo);
             db()->prepare('INSERT INTO users (name, username, email, id_no, password_hash, role, type, status) VALUES (?, ?, ?, ?, ?, "user", ?, "pending")')
                 ->execute([$name, $username, $email, $idNo, password_hash($pass, PASSWORD_DEFAULT), $type]);
@@ -100,9 +100,8 @@ try {
             $u = require_user();
             if (!password_verify((string)($in['old'] ?? ''), $u['password_hash'])) fail('Current password is incorrect.');
             $new = (string)($in['new'] ?? '');
-            if (strlen($new) < 4) fail('New password needs at least 4 characters.');
+            check_password($new);
             if (password_verify($new, $u['password_hash'])) fail('Please choose a different password from your current one.');
-            if ($u['role'] === 'admin' && strlen($new) < 8) fail('Admin passwords need at least 8 characters.');
             db()->prepare('UPDATE users SET password_hash = ?, must_change_password = 0, reset_requested_at = NULL WHERE id = ?')
                 ->execute([password_hash($new, PASSWORD_DEFAULT), $u['id']]);
             reply(state(current_user()));
@@ -253,7 +252,7 @@ try {
             $type = ($in['type'] ?? '') === 'Professor' ? 'Professor' : 'Student';
             if ($name === '' || $username === '' || $pass === '') fail('Name, username and password are required.');
             validate_user_fields($username, $email, $idNo, $type, false);
-            if (strlen($pass) < 4) fail('Password needs at least 4 characters.');
+            check_password($pass);
             check_unique($username, $email ?: null, $idNo ?: null);
             db()->prepare('INSERT INTO users (name, username, email, id_no, password_hash, role, type, status, must_change_password, approved_at) VALUES (?, ?, ?, ?, ?, "user", ?, "approved", 1, NOW())')
                 ->execute([$name, $username, $email ?: null, $idNo ?: null, password_hash($pass, PASSWORD_DEFAULT), $type]);
@@ -370,6 +369,11 @@ function login_locked(string $ip, string $login): bool {
     $st->execute([strtolower($login), $ip]);
     [$perAccount, $perDevice] = array_map('intval', $st->fetch(PDO::FETCH_NUM));
     return $perAccount >= MAX_TRIES_PER_ACCOUNT || $perDevice >= MAX_TRIES_PER_DEVICE;
+}
+
+/** Password rule: 8+ characters with at least one letter and one number. */
+function check_password(string $p): void {
+    if (strlen($p) < 8 || !preg_match('/[A-Za-z]/', $p) || !preg_match('/[0-9]/', $p)) fail('Password needs at least 8 characters, with letters and numbers.');
 }
 
 function valid_slot(string $t): bool {

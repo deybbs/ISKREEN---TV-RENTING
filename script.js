@@ -228,6 +228,9 @@ function overlaps(a, b) {
 const unitsBusy = (tvId, slot) => db.rentals.filter((r) => r.tvId === tvId && r.status === "active" && overlaps(r, slot)).length;
 const total = (r) => r.price * r.days;
 // Rental flow: Booked → Picked up → Returned (or Cancelled). Payment is tracked separately.
+// Password rule (checked again by the server): 8+ characters with at least one letter and one number.
+const passwordProblem = (pw) => pw.length < 8 || !/[A-Za-z]/.test(pw) || !/[0-9]/.test(pw)
+  ? "Password needs at least 8 characters, with letters and numbers." : "";
 const isMissed = (r) => r.status === "active" && !r.pickedUp && Date.now() > endsAt(r);
 // A booking can be cancelled until the TV is picked up (students: only before it ends).
 const canCancel = (r) => r.status === "active" && !r.pickedUp;
@@ -442,7 +445,7 @@ const USER_VIEWS = {
       <form id="pwForm" novalidate>
         <div class="grid-2">
           <div class="field"><label for="pwOld">Current password</label><input type="password" id="pwOld" /></div>
-          <div class="field"><label for="pwNew">New password (min. 4 characters)</label><input type="password" id="pwNew" /></div>
+          <div class="field"><label for="pwNew">New password (8+ characters, with letters and numbers)</label><input type="password" id="pwNew" /></div>
         </div>
         <p class="form-error" id="pwError"></p><br>
         <button class="btn btn-maroon">Save Password</button>
@@ -763,7 +766,7 @@ function newPasswordModal() {
     <p class="sub">${isAdmin ? "You're using the starting Admin password. Choose your own before continuing." : "You're using a temporary password. Choose your own before continuing."}</p>
     <form id="newPwForm" novalidate>
       <div class="field"><label for="npOld">Current password</label><input type="password" id="npOld" autocomplete="current-password" /></div>
-      <div class="field"><label for="npNew">New password (at least ${isAdmin ? 8 : 4} characters)</label><input type="password" id="npNew" autocomplete="new-password" /></div>
+      <div class="field"><label for="npNew">New password (8+ characters, with letters and numbers)</label><input type="password" id="npNew" autocomplete="new-password" /></div>
       <div class="field"><label for="npNew2">Type it again</label><input type="password" id="npNew2" autocomplete="new-password" /></div>
       <p class="form-error" id="npError"></p><br>
       <div class="modal-actions">
@@ -1038,7 +1041,7 @@ $("signupForm").addEventListener("submit", (e) => {
   if (!/^[A-Za-z0-9._-]{3,}$/.test(username)) return (err.textContent = "Username needs 3+ characters (letters, numbers, . _ -).");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return (err.textContent = "Please enter a valid email.");
   if (idNo.length < 4) return (err.textContent = `Please enter your full ${signupType === "Student" ? "student number" : "employee ID"}.`);
-  if (pw.length < 4) return (err.textContent = "Password needs at least 4 characters.");
+  if (passwordProblem(pw)) return (err.textContent = passwordProblem(pw));
   if (pw !== pw2) return (err.textContent = "Passwords don't match.");
   err.textContent = "";
 
@@ -1273,7 +1276,7 @@ document.addEventListener("submit", (e) => {
     } else {
       const username = $("nuUser").value.trim(), pw = $("nuPw").value;
       if (!name || !username || !pw) return (err.textContent = "Name, username and password are required.");
-      if (pw.length < 4) return (err.textContent = "Password needs at least 4 characters.");
+      if (passwordProblem(pw)) return (err.textContent = passwordProblem(pw));
       action = "addUser"; data = { username, password: pw, ...common };
     }
     busy(f, async () => {
@@ -1297,8 +1300,8 @@ document.addEventListener("submit", (e) => {
   }
 
   if (f.id === "newPwForm") {
-    const err = $("npError"), min = me.role === "admin" ? 8 : 4;
-    if ($("npNew").value.length < min) return (err.textContent = `New password needs at least ${min} characters.`);
+    const err = $("npError");
+    if (passwordProblem($("npNew").value)) return (err.textContent = passwordProblem($("npNew").value));
     if ($("npNew").value !== $("npNew2").value) return (err.textContent = "The new passwords don't match.");
     busy(f, async () => {
       try {
@@ -1323,7 +1326,7 @@ document.addEventListener("submit", (e) => {
 
   if (f.id === "pwForm") {
     const err = $("pwError");
-    if ($("pwNew").value.length < 4) return (err.textContent = "New password needs at least 4 characters.");
+    if (passwordProblem($("pwNew").value)) return (err.textContent = passwordProblem($("pwNew").value));
     busy(f, async () => {
       try {
         await api("changePassword", { old: $("pwOld").value, new: $("pwNew").value });
