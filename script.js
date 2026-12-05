@@ -722,13 +722,7 @@ const ADMIN_VIEWS = {
         <button class="btn btn-maroon">${icon("check")} Save Contact Details</button>
       </form>
     </section>
-    ${USER_VIEWS.account().split("</section>").slice(1).join("</section>")}
-    <section class="card">
-      <div class="card-head"><h2 class="card-title">${icon("gear")} Data &amp; Backups</h2></div>
-      <p>All ISKREEN data is saved in the MySQL database <b>iskreen</b> on the laptop running the server.
-      Every phone and computer that opens the site sees the same accounts, TVs and rentals.</p>
-      <p class="hint" style="margin-top:8px">To back it up, double-click <b>backup-database.bat</b> in the ISKREEN folder. Backups are saved in the <b>backups</b> folder.</p>
-    </section>`;
+    ${USER_VIEWS.account().split("</section>").slice(1).join("</section>")}`;
   },
 };
 
