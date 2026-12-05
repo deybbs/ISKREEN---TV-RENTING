@@ -1,14 +1,17 @@
 // ===== ISKREEN — TV Renting System · PUP Calauan Campus =====
-// Front-end only. All data is saved in this browser (localStorage).
+// The page talks to the PHP API (api/api.php), which stores everything in MySQL.
+// Start the site with start-iskreen.bat so the API is running.
 
-const STORE_KEY = "iskreen_v2";
-const SESSION_KEY = "iskreen_session";
+// When the page is opened with VS Code Live Server (port 5500/5501), it can't run PHP,
+// so send requests to the ISKREEN PHP server started by start-iskreen.bat (port 8000).
+const PHP_PORT = 8000;
+const API_URL = ["5500", "5501"].includes(location.port)
+  ? `${location.protocol}//${location.hostname}:${PHP_PORT}/api/api.php`
+  : "api/api.php";
+const START_HINT = "Double-click start-iskreen.bat and keep its black window open.";
 
-// Change these to the real admin contact details.
-const CONTACT = {
-  place: "ISKREEN Desk, Admin Office",
-  hours: "Monday – Friday, 8:00 AM – 5:00 PM",
-};
+// The GitHub Pages copy can't run PHP or MySQL, so it can only show the design.
+const IS_STATIC_PREVIEW = /\.github\.io$/i.test(location.hostname);
 
 // ---------------------------------------------------------------- Icons
 const S = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
@@ -58,7 +61,6 @@ function paintBrand() {
 
 // ---------------------------------------------------------------- Data
 const $ = (id) => document.getElementById(id);
-const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const peso = (n) => "₱" + Number(n).toLocaleString("en-PH");
 function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -93,59 +95,66 @@ function timeAgo(ts) {
   return new Date(ts).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
-function seed() {
-  const users = [
-    { id: "admin", name: "Admin", username: "admin", email: "admin@iskreen.local", password: "admin123", role: "admin", type: "Admin" },
-    { id: "u1", name: "Juan Dela Cruz", username: "juan", email: "juan@iskreen.local", password: "1234", role: "user", type: "Student" },
-    { id: "u2", name: "Maria Santos", username: "maria", email: "maria@iskreen.local", password: "1234", role: "user", type: "Student" },
-    { id: "u3", name: "Carlos Reyes", username: "carlos", email: "carlos@iskreen.local", password: "1234", role: "user", type: "Professor" },
-  ];
-  const tvs = [
-    { id: "tv32", name: 'Smart TV 32"', price: PRICE, units: 1, screen: "city" },
-    { id: "tv43", name: 'Smart TV 43"', price: PRICE, units: 1, screen: "mountain" },
-    { id: "tv50", name: 'Smart TV 50"', price: PRICE, units: 1, screen: "wave" },
-    { id: "tv55", name: 'Smart TV 55"', price: PRICE, units: 1, screen: "sunset" },
-  ];
-  const now = Date.now();
-  const rentals = [
-    { id: uid(), userId: "u3", tvId: "tv50", date: isoDate(-9), days: 2, start: "08:00", end: "12:00", price: PRICE, status: "returned", paid: true, pickedUp: true, created: now - 9 * 864e5 },
-    { id: uid(), userId: "u1", tvId: "tv32", date: isoDate(-6), days: 3, start: "13:00", end: "17:00", price: PRICE, status: "returned", paid: true, pickedUp: true, created: now - 6 * 864e5 },
-    { id: uid(), userId: "u3", tvId: "tv32", date: isoDate(-1), days: 1, start: "09:00", end: "11:30", price: PRICE, status: "returned", paid: true, pickedUp: true, created: now - 864e5 },
-    { id: uid(), userId: "u2", tvId: "tv55", date: isoDate(0), days: 2, start: "10:00", end: "15:00", price: PRICE, status: "active", paid: true, pickedUp: true, created: now - 2 * 36e5 },
-    { id: uid(), userId: "u1", tvId: "tv43", date: isoDate(0), days: 3, start: "07:30", end: "12:00", price: PRICE, status: "active", paid: false, pickedUp: false, created: now - 36e5 },
-  ];
-  const notifications = [
-    { id: uid(), userId: "u1", text: 'Your rental of Smart TV 43" is confirmed. Good luck with your class!', ts: now - 36e5, read: false },
-    { id: uid(), userId: "u1", text: 'Thanks for returning Smart TV 32". See you again!', ts: now - 3 * 864e5, read: true },
-  ];
-  return { users, tvs, rentals, notifications };
+// ---------------------------------------------------------------- Server (PHP + MySQL)
+// `db` is the page's copy of what the server sent: users, tvs, rentals, notifications.
+let db = { users: [], tvs: [], rentals: [], notifications: [] };
+
+async function api(action, data) {
+  const opts = data === undefined
+    ? { credentials: "include" }
+    : { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) };
+  let res, json;
+  try {
+    res = await fetch(`${API_URL}?action=${encodeURIComponent(action)}`, opts);
+  } catch {
+    throw new Error(`Can't reach the ISKREEN server. ${START_HINT}`);
+  }
+  try {
+    json = await res.json();
+  } catch {
+    throw new Error(`The ISKREEN server isn't running. ${START_HINT}`);
+  }
+  if (!res.ok || json.error) {
+    const err = new Error(json.error || `Server error (${res.status}).`);
+    err.status = res.status;
+    throw err;
+  }
+  if ("user" in json) applyState(json);
+  return json;
 }
 
-let db;
-function load() {
-  try { db = JSON.parse(localStorage.getItem(STORE_KEY)); } catch { db = null; }
-  if (!db || !db.users) { db = seed(); save(); }
-  // One-time update: every TV costs the same flat rate per day.
-  if (!db.flatPrice) { db.tvs.forEach((t) => (t.price = PRICE)); db.flatPrice = true; save(); }
-  // One-time update: each TV model has a single unit.
-  if (!db.singleUnit) { db.tvs.forEach((t) => (t.units = 1)); db.singleUnit = true; save(); }
-  // "Staff" accounts are now called "Professor"
-  db.users.forEach((u) => { if (u.type === "Staff") u.type = "Professor"; });
-  // One-time update: add payment & pickup tracking to rentals saved before it existed.
-  if (!db.tracking) {
-    db.rentals.forEach((r) => {
-      if (r.paid === undefined) r.paid = r.status === "returned";
-      if (r.pickedUp === undefined) r.pickedUp = r.status === "returned";
-    });
-    db.tracking = true; save();
+function applyState(s) {
+  me = s.user || null;
+  db = { users: s.users || [], tvs: s.tvs || [], rentals: s.rentals || [], notifications: s.notifications || [], settings: s.settings || {} };
+}
+
+// Run a server action; on success redraw + toast, on failure show the server's message.
+async function act(action, data, { ok, then = () => go(view) } = {}) {
+  try {
+    await api(action, data);
+    then();
+    if (ok) toast(ok);
+    return true;
+  } catch (e) {
+    if (e.status === 401) { showLogin(); }
+    toast(e.message);
+    return false;
   }
 }
-const save = () => localStorage.setItem(STORE_KEY, JSON.stringify(db));
+
+// Disable a form's buttons while it's waiting for the server.
+async function busy(form, fn) {
+  const btns = form.querySelectorAll("button");
+  btns.forEach((b) => (b.disabled = true));
+  try { return await fn(); } finally { btns.forEach((b) => (b.disabled = false)); }
+}
 
 const userById = (id) => db.users.find((u) => u.id === id);
-// New sign-ups are "pending" until the admin approves them. Older accounts have no status and count as approved.
+// New sign-ups are "pending" until the admin approves (or rejects, with a reason) them.
 const pendingUsers = () => db.users.filter((u) => u.role === "user" && u.status === "pending");
-const approvedUsers = () => db.users.filter((u) => u.role === "user" && u.status !== "pending");
+const approvedUsers = () => db.users.filter((u) => u.role === "user" && u.status === "approved");
+const rejectedUsers = () => db.users.filter((u) => u.role === "user" && u.status === "rejected");
+const resetRequests = () => approvedUsers().filter((u) => u.resetRequested);
 const tvById = (id) => db.tvs.find((t) => t.id === id);
 const activeCount = (tvId) => db.rentals.filter((r) => r.tvId === tvId && r.status === "active").length;
 // Units free at this moment (rentals booked for other times don't count)
@@ -166,20 +175,27 @@ function overlaps(a, b) {
 }
 const unitsBusy = (tvId, slot) => db.rentals.filter((r) => r.tvId === tvId && r.status === "active" && overlaps(r, slot)).length;
 const total = (r) => r.price * r.days;
-// Rental flow: Booked → Picked up → Returned. Payment is tracked separately (Unpaid / Paid).
+// Rental flow: Booked → Picked up → Returned (or Cancelled). Payment is tracked separately.
 const isMissed = (r) => r.status === "active" && !r.pickedUp && Date.now() > endsAt(r);
+// A booking can be cancelled until the TV is picked up (students: only before it ends).
+const canCancel = (r) => r.status === "active" && !r.pickedUp;
+// Money: "collected" = paid and not waiting to be refunded; "unpaid" ignores cancelled bookings.
+const isCollected = (r) => r.paid && !r.refundDue;
+const isUnpaid = (r) => !r.paid && r.status !== "cancelled";
 function statusPill(r) {
+  if (r.status === "cancelled") return `<span class="pill returned" title="${esc(r.cancelReason || "")}">Cancelled${r.cancelledBy === "admin" ? " by Admin" : ""}</span>`;
   if (r.status === "returned") return `<span class="pill returned">Returned</span>`;
   if (isOverdue(r)) return `<span class="pill overdue">Overdue</span>`;
   if (isMissed(r)) return `<span class="pill overdue">Not picked up</span>`;
   return r.pickedUp ? `<span class="pill picked">Picked up</span>` : `<span class="pill booked">Booked</span>`;
 }
-const payPill = (r) => (r.paid ? `<span class="pill paid">Paid</span>` : `<span class="pill unpaid">Unpaid</span>`);
+function payPill(r) {
+  if (r.refundDue) return `<span class="pill unpaid">Refund due</span>`;
+  if (r.status === "cancelled" && !r.paid) return `<span class="pill returned">No charge</span>`;
+  return r.paid ? `<span class="pill paid">Paid</span>` : `<span class="pill unpaid">Unpaid</span>`;
+}
 function tvVisual(tv) {
   return `<div class="tv-frame"><div class="tv-screen scr-${esc(tv?.screen || "city")}"></div></div>`;
-}
-function notify(userId, text) {
-  db.notifications.unshift({ id: uid(), userId, text, ts: Date.now(), read: false });
 }
 
 // ---------------------------------------------------------------- Session & routing
@@ -205,13 +221,21 @@ const NAV = {
   ],
 };
 
-function start() {
-  load();
+async function start() {
   paintBrand();
-  const sid = sessionStorage.getItem(SESSION_KEY);
-  me = sid ? userById(sid) : null;
-  me ? showApp() : showLogin();
   paintIcons();
+  if (IS_STATIC_PREVIEW) {
+    showLogin();
+    $("loginError").textContent = "This GitHub Pages copy only shows the design. Logging in needs the ISKREEN server (PHP + MySQL) — see the README on GitHub.";
+    return;
+  }
+  try {
+    await api("state");           // restores the login if the session is still open
+    me ? showApp() : showLogin();
+  } catch (e) {
+    showLogin();
+    $("loginError").textContent = e.message;
+  }
 }
 
 function showLogin() {
@@ -227,11 +251,15 @@ function showApp() {
   $("appView").hidden = false;
   $("helloText").textContent = me.role === "admin" ? "Admin" : `Hello, ${me.name}!`;
   go("dashboard");
+  if (me.mustChangePassword) newPasswordModal();
 }
-function logout() {
-  sessionStorage.removeItem(SESSION_KEY);
+async function logout() {
+  try { await api("logout", {}); } catch { /* still log out locally */ }
   me = null;
+  db = { users: [], tvs: [], rentals: [], notifications: [], settings: {} };
+  modalLocked = false;
   closeMenus();
+  closeModal();
   showLogin();
 }
 
@@ -248,7 +276,7 @@ function go(name) {
 
 function renderNav() {
   const unread = db.notifications.filter((n) => n.userId === me.id && !n.read).length;
-  const pending = me.role === "admin" ? pendingUsers().length : 0;
+  const pending = me.role === "admin" ? pendingUsers().length + resetRequests().length : 0;
   const badge = (n) => (n ? `<span class="badge">${n}</span>` : "");
   $("sideNav").innerHTML = NAV[me.role].map(([key, ic, label]) => `
     <button class="side-link ${view === key ? "active" : ""}" data-go="${key}">
@@ -316,11 +344,14 @@ const USER_VIEWS = {
     <section class="card">
       <div class="card-head"><h2 class="card-title">${icon("calendar")} My Rentals</h2></div>
       ${mine.length ? `<div class="table-wrap"><table>
-        <thead><tr><th>TV Model</th><th>Rent Date</th><th>Time</th><th>Return By</th><th>Days</th><th>Total</th><th>Payment</th><th>Status</th></tr></thead>
+        <thead><tr><th>TV Model</th><th>Rent Date</th><th>Time</th><th>Total</th><th>Payment</th><th>Status</th><th>Actions</th></tr></thead>
         <tbody>${mine.map((r) => `<tr>
           <td>${esc(tvById(r.tvId)?.name || "Removed TV")}</td>
-          <td>${fmtDate(r.date)}</td><td>${timeRange(r)}</td><td>${fmtDate(returnDate(r))}</td>
-          <td>${r.days}</td><td>${peso(total(r))}</td><td>${payPill(r)}</td><td>${statusPill(r)}</td></tr>`).join("")}
+          <td>${fmtDate(r.date)}</td><td>${timeRange(r)}</td>
+          <td>${peso(total(r))}</td><td>${payPill(r)}</td><td>${statusPill(r)}</td>
+          <td>${canCancel(r) && !isMissed(r)
+            ? `<button class="btn btn-danger btn-sm" data-action="cancelRental" data-id="${r.id}">Cancel</button>`
+            : r.status === "cancelled" && r.cancelReason ? `<small class="stock">${esc(r.cancelReason)}</small>` : "—"}</td></tr>`).join("")}
         </tbody></table></div>`
       : `<div class="empty">${icon("calendar")}<p>You have no rentals yet.</p><br><button class="btn btn-maroon btn-sm" data-go="browse">Browse TVs</button></div>`}
     </section>`;
@@ -336,9 +367,8 @@ const USER_VIEWS = {
           <div><p>${esc(n.text)}</p><time>${timeAgo(n.ts)}</time></div>
         </div>`).join("") : `<div class="empty">${icon("bell")}<p>No notifications yet.</p></div>`}
     </section>`;
-    list.forEach((n) => (n.read = true));
-    save();
-    setTimeout(renderNav);
+    // Tell the server they've been seen; this visit still highlights the new ones.
+    if (list.some((n) => !n.read)) api("readNotifications", {}).then(renderNav).catch(() => {});
     return html;
   },
 
@@ -350,7 +380,7 @@ const USER_VIEWS = {
       <div class="grid-2">
         <div class="field"><label>Full name</label><input value="${esc(me.name)}" disabled /></div>
         <div class="field"><label>Username</label><input value="${esc(me.username)}" disabled /></div>
-        <div class="field"><label>Email</label><input value="${esc(me.email)}" disabled /></div>
+        <div class="field"><label>Email</label><input value="${esc(me.email || "—")}" disabled /></div>
         <div class="field"><label>Type</label><input value="${esc(me.type)}${me.role === "user" ? ` · ${count} rental(s)` : ""}" disabled /></div>
       </div>
     </section>
@@ -375,7 +405,7 @@ function rentalRows(list, withActions) {
     <td>${esc(tvById(r.tvId)?.name || "Removed TV")}</td>
     <td>${fmtDate(r.date)}</td>
     <td>${timeRange(r)}</td>
-    ${withActions ? `<td>${fmtDate(returnDate(r))}</td><td>${r.days}</td><td>${peso(total(r))}</td>` : ""}
+    ${withActions ? `<td>${peso(total(r))}</td>` : ""}
     <td>${payPill(r)}</td>
     <td>${statusPill(r)}</td>
     ${withActions ? `<td>${rentalActions(r)}</td>` : ""}
@@ -383,12 +413,21 @@ function rentalRows(list, withActions) {
 }
 // Admin buttons for the next steps of a rental
 function rentalActions(r) {
-  const b = (action, ic, label) => `<button class="btn btn-ghost btn-sm" data-action="${action}" data-id="${r.id}" title="Mark as ${label.toLowerCase()}">${icon(ic)} ${label}</button>`;
+  const b = (action, ic, label, title, cls = "btn-ghost") =>
+    `<button class="btn ${cls} btn-sm" data-action="${action}" data-id="${r.id}" title="${title}">${icon(ic)} ${label}</button>`;
+  if (r.status === "cancelled") {
+    return r.refundDue
+      ? `<div class="row-actions">${b("refunded", "money", "Refunded", "Mark the money as given back")}</div>`
+      : `<span class="stock">${esc(r.cancelReason || "Cancelled")}</span>`;
+  }
   const btns = [];
-  if (!r.paid) btns.push(b("paid", "money", "Paid"));
-  if (r.status === "active" && !r.pickedUp) btns.push(b("pickup", "tv", "Picked Up"));
-  if (r.status === "active" && r.pickedUp) btns.push(b("return", "check", "Returned"));
-  return btns.length ? `<div class="row-actions">${btns.join("")}</div>` : `<span class="done">${icon("check")} Complete</span>`;
+  if (!r.paid) btns.push(b("paid", "money", "Paid", "Mark as paid"));
+  if (r.status === "active" && !r.pickedUp) btns.push(b("pickup", "tv", "Picked Up", "Mark as picked up"));
+  if (r.status === "active" && r.pickedUp) btns.push(b("return", "check", "Returned", "Mark as returned"));
+  if (canCancel(r)) btns.push(b("cancelRental", "trash", "Cancel", "Cancel this booking (e.g. no-show)", "btn-danger"));
+  const undo = r.paid || r.pickedUp || r.status === "returned"
+    ? `<button class="undo-btn" data-action="undo" data-id="${r.id}" title="Undo the last step">↶ Undo</button>` : "";
+  return (btns.length ? `<div class="row-actions">${btns.join("")}</div>` : `<span class="done">${icon("check")} Complete</span>`) + undo;
 }
 let rentalFilter = "all";
 
@@ -397,7 +436,7 @@ const ADMIN_VIEWS = {
     const totalTVs = db.tvs.reduce((s, t) => s + Number(t.units), 0);
     const users = approvedUsers().length;
     const waiting = pendingUsers().length;
-    const revenue = db.rentals.filter((r) => r.paid).reduce((s, r) => s + total(r), 0);
+    const revenue = db.rentals.filter(isCollected).reduce((s, r) => s + total(r), 0);
     const recent = [...db.rentals].sort((a, b) => b.created - a.created).slice(0, 5);
     return `
     <section class="admin-hero">
@@ -470,7 +509,9 @@ const ADMIN_VIEWS = {
       picked: ["Picked up", (r) => r.status === "active" && r.pickedUp && !isOverdue(r)],
       overdue: ["Overdue", (r) => isOverdue(r) || isMissed(r)],
       returned: ["Returned", (r) => r.status === "returned"],
-      unpaid: ["Unpaid", (r) => !r.paid],
+      cancelled: ["Cancelled", (r) => r.status === "cancelled"],
+      unpaid: ["Unpaid", isUnpaid],
+      refunds: ["Refunds", (r) => r.refundDue],
     };
     const list = db.rentals.filter(filters[rentalFilter][1]).sort((a, b) => b.created - a.created);
     return `
@@ -482,7 +523,7 @@ const ADMIN_VIEWS = {
         </div>
       </div>
       ${list.length ? `<div class="table-wrap"><table>
-        <thead><tr><th>User</th><th>TV Model</th><th>Rent Date</th><th>Time</th><th>Return By</th><th>Days</th><th>Total</th><th>Payment</th><th>Status</th><th>Actions</th></tr></thead>
+        <thead><tr><th>User</th><th>TV Model</th><th>Rent Date</th><th>Time</th><th>Total</th><th>Payment</th><th>Status</th><th>Actions</th></tr></thead>
         <tbody>${rentalRows(list, true)}</tbody></table></div>`
       : `<div class="empty">${icon("calendar")}<p>No rentals in this list.</p></div>`}
     </section>`;
@@ -491,7 +532,22 @@ const ADMIN_VIEWS = {
   users() {
     const list = approvedUsers();
     const pending = pendingUsers();
+    const resets = resetRequests();
+    const rejected = rejectedUsers();
     return `
+    ${resets.length ? `
+    <section class="card pending-card">
+      <div class="card-head">
+        <h2 class="card-title">${icon("lock")} Password Reset Requests <span class="count">${resets.length}</span></h2>
+      </div>
+      <p class="hint">Check the student's ID in person, then give them the temporary password. They'll pick a new one when they log in.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Name</th><th>Username</th><th>ID Number</th><th>Requested</th><th>Actions</th></tr></thead>
+        <tbody>${resets.map((u) => `<tr>
+          <td><b>${esc(u.name)}</b></td><td>${esc(u.username)}</td><td><b>${esc(u.idNo || "—")}</b></td><td>${timeAgo(u.resetRequested)}</td>
+          <td><button class="btn btn-maroon btn-sm" data-action="resetPassword" data-id="${u.id}">${icon("lock")} Reset Password</button></td>
+        </tr>`).join("")}</tbody></table></div>
+    </section>` : ""}
     ${pending.length ? `
     <section class="card pending-card">
       <div class="card-head">
@@ -517,25 +573,60 @@ const ADMIN_VIEWS = {
       ${list.length ? `<div class="table-wrap"><table>
         <thead><tr><th>Name</th><th>Username</th><th>Email</th><th>Type</th><th>ID Number</th><th>Rentals</th><th>Actions</th></tr></thead>
         <tbody>${list.map((u) => `<tr>
-          <td><b>${esc(u.name)}</b></td><td>${esc(u.username)}</td><td>${esc(u.email)}</td><td>${esc(u.type)}</td><td>${esc(u.idNo || "—")}</td>
+          <td><b>${esc(u.name)}</b></td><td>${esc(u.username)}</td><td>${esc(u.email || "—")}</td><td>${esc(u.type)}</td><td>${esc(u.idNo || "—")}</td>
           <td>${db.rentals.filter((r) => r.userId === u.id).length}</td>
-          <td><button class="btn btn-danger btn-sm" data-action="deleteUser" data-id="${u.id}">${icon("trash")} Remove</button></td>
+          <td><div class="row-actions">
+            <button class="btn btn-ghost btn-sm" data-action="editUser" data-id="${u.id}">${icon("edit")} Edit</button>
+            <button class="btn btn-ghost btn-sm" data-action="resetPassword" data-id="${u.id}" title="Give this user a temporary password">${icon("lock")} Reset</button>
+            <button class="btn btn-danger btn-sm" data-action="deleteUser" data-id="${u.id}" title="Remove user">${icon("trash")}</button>
+          </div></td>
         </tr>`).join("")}</tbody></table></div>`
       : `<div class="empty">${icon("users")}<p>No users yet.</p></div>`}
-    </section>`;
+    </section>
+    ${rejected.length ? `
+    <section class="card">
+      <div class="card-head"><h2 class="card-title">Not Approved <span class="count muted">${rejected.length}</span></h2></div>
+      <p class="hint">These people see the reason when they try to log in. Approve them if they bring the right ID, or remove them.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Name</th><th>ID Number</th><th>Reason</th><th>Actions</th></tr></thead>
+        <tbody>${rejected.map((u) => `<tr>
+          <td><b>${esc(u.name)}</b><br><small class="stock">${esc(u.username)}</small></td><td>${esc(u.idNo || "—")}</td><td>${esc(u.rejectReason || "—")}</td>
+          <td><div class="row-actions">
+            <button class="btn btn-ghost btn-sm" data-action="approveUser" data-id="${u.id}">${icon("check")} Approve</button>
+            <button class="btn btn-danger btn-sm" data-action="deleteUser" data-id="${u.id}">${icon("trash")} Remove</button>
+          </div></td>
+        </tr>`).join("")}</tbody></table></div>
+    </section>` : ""}`;
   },
 
   reports() {
+    const inRange = reportRentals();
     const rows = db.tvs.map((tv) => {
-      const rs = db.rentals.filter((r) => r.tvId === tv.id);
-      return { tv, count: rs.length, revenue: rs.filter((r) => r.paid).reduce((s, r) => s + total(r), 0) };
+      const rs = inRange.filter((r) => r.tvId === tv.id);
+      return { tv, count: rs.length, revenue: rs.filter(isCollected).reduce((s, r) => s + total(r), 0) };
     });
     const max = Math.max(1, ...rows.map((r) => r.revenue));
-    const collected = db.rentals.filter((r) => r.paid).reduce((s, r) => s + total(r), 0);
-    const unpaid = db.rentals.filter((r) => !r.paid).reduce((s, r) => s + total(r), 0);
+    const collected = inRange.filter(isCollected).reduce((s, r) => s + total(r), 0);
+    const unpaid = inRange.filter(isUnpaid).reduce((s, r) => s + total(r), 0);
     const out = db.rentals.filter((r) => r.status === "active" && r.pickedUp).length;
     const overdue = db.rentals.filter(isOverdue).length;
     return `
+    <section class="card report-head">
+      <div class="card-head">
+        <h2 class="card-title">${icon("chart")} Reports</h2>
+      </div>
+      <form id="rangeForm" class="range-row no-print">
+        <div class="field"><label for="repFrom">From</label><input type="date" id="repFrom" value="${reportRange.from}" /></div>
+        <div class="field"><label for="repTo">To</label><input type="date" id="repTo" value="${reportRange.to}" /></div>
+        <div class="filter-chips">
+          <button type="button" class="chip" data-action="range" data-id="month">This month</button>
+          <button type="button" class="chip" data-action="range" data-id="last">Last month</button>
+          <button type="button" class="chip" data-action="range" data-id="all">All time</button>
+        </div>
+      </form>
+      <p class="hint">Showing ${inRange.length} rental(s) with a rent date ${reportRange.from || reportRange.to
+        ? `from <b>${reportRange.from ? fmtDate(reportRange.from) : "the start"}</b> to <b>${reportRange.to ? fmtDate(reportRange.to) : "today"}</b>` : "at any time"}.</p>
+    </section>
     <section class="stats">
       <div class="card stat"><span class="coin">₱</span><div><small>Collected</small><strong>${peso(collected)}</strong></div></div>
       <div class="card stat">${icon("money")}<div><small>Unpaid</small><strong>${peso(unpaid)}</strong></div></div>
@@ -549,39 +640,147 @@ const ADMIN_VIEWS = {
           <div class="bar-track"><div class="bar-fill" style="width:${(r.revenue / max) * 100}%"></div></div>
           <b>${peso(r.revenue)}</b></div>`).join("")}
       </div>
+    </section>
+    <section class="card">
+      <div class="card-head"><h2 class="card-title">${icon("calendar")} Rentals in this period</h2></div>
+      ${inRange.length ? `<div class="table-wrap"><table>
+        <thead><tr><th>User</th><th>TV Model</th><th>Rent Date</th><th>Time</th><th>Total</th><th>Payment</th><th>Status</th></tr></thead>
+        <tbody>${inRange.map((r) => `<tr>
+          <td>${esc(userById(r.userId)?.name || "Deleted user")}</td><td>${esc(tvById(r.tvId)?.name || "Removed TV")}</td>
+          <td>${fmtDate(r.date)}</td><td>${timeRange(r)}</td><td>${peso(total(r))}</td>
+          <td>${payPill(r)}</td><td>${statusPill(r)}</td></tr>`).join("")}</tbody></table></div>`
+      : `<div class="empty">${icon("calendar")}<p>No rentals in this period.</p></div>`}
     </section>`;
   },
 
   settings() {
+    const s = db.settings || {};
     return `
     <section class="card">
-      <div class="card-head"><h2 class="card-title">${icon("gear")} Settings</h2></div>
-      <p>All ISKREEN data is stored in this browser only. Resetting restores the demo TVs, users and rentals.</p><br>
-      <button class="btn btn-danger" data-action="reset">${icon("trash")} Reset Demo Data</button>
+      <div class="card-head"><h2 class="card-title">${icon("headset")} Contact Details</h2></div>
+      <p class="hint">Students see this when they tap <b>Contact Admin</b>.</p>
+      <form id="settingsForm" novalidate>
+        <div class="field"><label for="setPlace">Where to find the Admin</label><input id="setPlace" maxlength="255" value="${esc(s.contact_place || "")}" placeholder="e.g. ISKREEN Desk, Room 101, Admin Building" /></div>
+        <div class="grid-2">
+          <div class="field"><label for="setHours">Office hours</label><input id="setHours" maxlength="255" value="${esc(s.contact_hours || "")}" placeholder="e.g. Mon – Fri, 8:00 AM – 5:00 PM" /></div>
+          <div class="field"><label for="setInfo">Phone / Facebook page / email (optional)</label><input id="setInfo" maxlength="255" value="${esc(s.contact_info || "")}" placeholder="e.g. 0912 345 6789" /></div>
+        </div>
+        <p class="form-error" id="setError"></p><br>
+        <button class="btn btn-maroon">${icon("check")} Save Contact Details</button>
+      </form>
     </section>
-    ${USER_VIEWS.account().split("</section>").slice(1).join("</section>")}`;
+    ${USER_VIEWS.account().split("</section>").slice(1).join("</section>")}
+    <section class="card">
+      <div class="card-head"><h2 class="card-title">${icon("gear")} Data &amp; Backups</h2></div>
+      <p>All ISKREEN data is saved in the MySQL database <b>iskreen</b> on the laptop running the server.
+      Every phone and computer that opens the site sees the same accounts, TVs and rentals.</p>
+      <p class="hint" style="margin-top:8px">To back it up, double-click <b>backup-database.bat</b> in the ISKREEN folder. Backups are saved in the <b>backups</b> folder.</p>
+    </section>`;
   },
 };
 
+// ---------------------------------------------------------------- Reports helpers
+// First / last day of this month (offset 0), last month (-1), etc., as "YYYY-MM-DD".
+const monthStart = (offset = 0) => {
+  const d = new Date(new Date().getFullYear(), new Date().getMonth() + offset, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
+};
+const monthEnd = (offset = 0) => isoDate(-1, monthStart(offset + 1));
+let reportRange = { from: monthStart(0), to: monthEnd(0) };
+function reportRentals() {
+  return db.rentals
+    .filter((r) => (!reportRange.from || r.date >= reportRange.from) && (!reportRange.to || r.date <= reportRange.to))
+    .sort((a, b) => b.date.localeCompare(a.date) || (b.start || "").localeCompare(a.start || ""));
+}
+
 // ---------------------------------------------------------------- Modals
-function openModal(html) {
+let modalLocked = false;   // true while the user must set a new password
+function openModal(html, { locked = false } = {}) {
+  modalLocked = locked;
   $("modalContent").innerHTML = html;
   $("modal").hidden = false;
+  $("modalX").hidden = locked;
   paintIcons($("modalContent"));
-  $("modalContent").querySelector("input, select, button")?.focus();
+  $("modalContent").querySelector("input, select, textarea, button")?.focus();
 }
-const closeModal = () => ($("modal").hidden = true);
+function closeModal() {
+  if (modalLocked) return;
+  $("modal").hidden = true;
+}
+
+// Shown after logging in with a starting or temporary password; can't be closed until it's changed.
+function newPasswordModal() {
+  const isAdmin = me.role === "admin";
+  openModal(`
+    <h3>${icon("lock")} Set a new password</h3>
+    <p class="sub">${isAdmin ? "You're using the starting Admin password. Choose your own before continuing." : "You're using a temporary password. Choose your own before continuing."}</p>
+    <form id="newPwForm" novalidate>
+      <div class="field"><label for="npOld">Current password</label><input type="password" id="npOld" autocomplete="current-password" /></div>
+      <div class="field"><label for="npNew">New password (at least ${isAdmin ? 8 : 4} characters)</label><input type="password" id="npNew" autocomplete="new-password" /></div>
+      <div class="field"><label for="npNew2">Type it again</label><input type="password" id="npNew2" autocomplete="new-password" /></div>
+      <p class="form-error" id="npError"></p><br>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-action="logout">Log out</button>
+        <button class="btn btn-maroon">${icon("check")} Save Password</button>
+      </div>
+    </form>`, { locked: true });
+}
+
+function forgotModal() {
+  openModal(`
+    <h3>Forgot your password?</h3>
+    <p class="sub">Enter your username, email or ID number. The Admin will reset it — bring your school ID to the ISKREEN desk to get a temporary password.</p>
+    <form id="forgotForm" novalidate>
+      <div class="field"><label for="fgLogin">Username, email or ID number</label><input id="fgLogin" value="${esc($("loginId").value.trim())}" /></div>
+      <p class="form-error" id="fgError"></p><br>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-action="close">Cancel</button>
+        <button class="btn btn-maroon">Send Request</button>
+      </div>
+    </form>`);
+}
+
+function contactModal() {
+  const s = db.settings || {};
+  openModal(`<h3>Contact the Admin</h3><p class="sub">We're happy to help with your rental.</p>
+    <div class="notif">${icon("headset")}<div>
+      <p><b>${esc(s.contact_place || "ISKREEN Desk, Admin Office")}</b></p>
+      ${s.contact_hours ? `<time>${esc(s.contact_hours)}</time>` : ""}
+      ${s.contact_info ? `<p style="margin-top:4px">${esc(s.contact_info)}</p>` : ""}
+    </div></div><br>
+    <div class="modal-actions"><button class="btn btn-maroon" data-action="close">Got it</button></div>`);
+}
+
+// Asks for a reason (required or optional), then runs onSubmit(reason).
+function reasonModal({ title, text, label, placeholder, button, required, onSubmit }) {
+  openModal(`<h3>${title}</h3><p class="sub">${text}</p>
+    <form id="reasonForm" novalidate>
+      <div class="field"><label for="reasonText">${label}</label>
+        <textarea id="reasonText" rows="3" maxlength="255" placeholder="${esc(placeholder)}"></textarea></div>
+      <p class="form-error" id="reasonError"></p><br>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-action="close">Back</button>
+        <button class="btn btn-maroon">${button}</button>
+      </div>
+    </form>`);
+  $("reasonForm").onsubmit = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const reason = $("reasonText").value.trim();
+    if (required && !reason) return ($("reasonError").textContent = "Please write a short reason.");
+    busy($("reasonForm"), async () => {
+      if (await onSubmit(reason)) closeModal();
+    });
+  };
+}
 
 function rentModal(tv) {
   openModal(`
     <h3>Rent ${esc(tv.name)}</h3>
-    <p class="sub">${tv.units} unit(s) · ${peso(tv.price)} per day</p>
+    <p class="sub">${tv.units} unit(s) · ${peso(tv.price)} per rental (one day)</p>
     <div class="modal-tv">${tvVisual(tv)}<div><b>${esc(tv.name)}</b><p class="price">${peso(tv.price)} <small>/ day</small></p></div></div>
     <form id="rentForm" data-id="${tv.id}">
-      <div class="grid-2">
-        <div class="field"><label for="rentDate">Rent date</label><input type="date" id="rentDate" min="${isoDate(0)}" value="${isoDate(0)}" required /></div>
-        <div class="field"><label for="rentDays">Number of days</label><input type="number" id="rentDays" min="1" max="30" value="1" required /></div>
-      </div>
+      <div class="field"><label for="rentDate">Rent date</label><input type="date" id="rentDate" min="${isoDate(0)}" value="${isoDate(0)}" required /></div>
       <div class="grid-2">
         <div class="field"><label for="rentStart">Start time</label><select id="rentStart"></select></div>
         <div class="field"><label for="rentEnd">End time</label><select id="rentEnd"></select></div>
@@ -620,10 +819,9 @@ function fillEndTimes() {
 }
 function updateRentTotal() {
   const tv = tvById($("rentForm").dataset.id);
-  const days = Math.min(30, Math.max(1, parseInt($("rentDays").value) || 1));
-  $("rentTotal").textContent = peso(tv.price * days);
+  $("rentTotal").textContent = peso(tv.price);
   const d = $("rentDate").value, end = $("rentEnd").value;
-  $("rentReturn").textContent = d && end ? `Return by ${fmtDate(isoDate(days - 1, d))}, ${fmtTime(end)}` : "";
+  $("rentReturn").textContent = d && end ? `Return the same day by ${fmtTime(end)}` : "";
   checkSlot();
 }
 
@@ -632,10 +830,9 @@ function checkSlot() {
   const tv = tvById($("rentForm").dataset.id);
   const box = $("rentAlert"), btn = $("rentConfirm");
   const date = $("rentDate").value, start = $("rentStart").value, end = $("rentEnd").value;
-  const days = Math.min(30, Math.max(1, parseInt($("rentDays").value) || 1));
   if (!date || !start || !end) { box.hidden = true; btn.disabled = false; return true; }
 
-  const slot = { date, days, start, end };
+  const slot = { date, days: 1, start, end };   // every rental is for one day
   const clashes = db.rentals
     .filter((r) => r.tvId === tv.id && r.status === "active" && overlaps(r, slot))
     .sort((a, b) => (a.date + (a.start || "")).localeCompare(b.date + (b.start || "")));
@@ -685,27 +882,30 @@ function tvModal(tv) {
     </form>`);
 }
 
-function userModal() {
+// Add a user (u = null) or edit one (u = the user). Username and password are only set when adding.
+function userModal(u = null) {
+  const type = u?.type || "Student";
   openModal(`
-    <h3>Add User</h3>
-    <p class="sub">Create an account for a student or staff member.</p>
-    <form id="userForm" novalidate>
-      <div class="field"><label for="nuName">Full name</label><input id="nuName" placeholder="e.g. Ana Cruz" /></div>
-      <div class="grid-2">
+    <h3>${u ? "Edit User" : "Add User"}</h3>
+    <p class="sub">${u ? `Update ${esc(u.name)}'s details. Username: <b>${esc(u.username)}</b>` : "Create an account for a student or professor. They'll be asked to choose their own password when they first log in."}</p>
+    <form id="userForm" data-id="${u?.id || ""}" novalidate>
+      <div class="field"><label for="nuName">Full name</label><input id="nuName" value="${esc(u?.name || "")}" placeholder="e.g. Ana Cruz" /></div>
+      ${u ? "" : `<div class="grid-2">
         <div class="field"><label for="nuUser">Username</label><input id="nuUser" /></div>
-        <div class="field"><label for="nuPw">Password</label><input id="nuPw" type="text" /></div>
+        <div class="field"><label for="nuPw">Starting password</label><input id="nuPw" type="text" /></div>
+      </div>`}
+      <div class="grid-2">
+        <div class="field"><label for="nuEmail">Email</label><input id="nuEmail" type="email" value="${esc(u?.email || "")}" /></div>
+        <div class="field"><label for="nuType">Type</label><select id="nuType">
+          <option ${type === "Student" ? "selected" : ""}>Student</option><option ${type === "Professor" ? "selected" : ""}>Professor</option></select></div>
       </div>
       <div class="grid-2">
-        <div class="field"><label for="nuEmail">Email</label><input id="nuEmail" type="email" /></div>
-        <div class="field"><label for="nuType">Type</label><select id="nuType"><option>Student</option><option>Professor</option></select></div>
-      </div>
-      <div class="grid-2">
-        <div class="field"><label for="nuIdNo">Student no. / Employee ID</label><input id="nuIdNo" /></div>
+        <div class="field"><label for="nuIdNo">Student no. / Employee ID</label><input id="nuIdNo" value="${esc(u?.idNo || "")}" /></div>
       </div>
       <p class="form-error" id="nuError"></p><br>
       <div class="modal-actions">
         <button type="button" class="btn btn-ghost" data-action="close">Cancel</button>
-        <button class="btn btn-maroon">${icon("check")} Create User</button>
+        <button class="btn btn-maroon">${icon("check")} ${u ? "Save Changes" : "Create User"}</button>
       </div>
     </form>`);
 }
@@ -714,7 +914,7 @@ function confirmModal(title, text, onYes) {
   openModal(`<h3>${title}</h3><p class="sub">${text}</p>
     <div class="modal-actions"><button class="btn btn-ghost" data-action="close">Cancel</button>
     <button class="btn btn-maroon" id="yesBtn">Yes, continue</button></div>`);
-  $("yesBtn").onclick = () => { onYes(); closeModal(); };
+  $("yesBtn").onclick = () => { closeModal(); onYes(); };
 }
 
 // ---------------------------------------------------------------- Toast
@@ -731,24 +931,21 @@ function toast(msg) {
 // Login
 $("loginForm").addEventListener("submit", (e) => {
   e.preventDefault();
-  const id = $("loginId").value.trim().toLowerCase();
-  const pw = $("loginPw").value;
+  const login = $("loginId").value.trim();
+  const password = $("loginPw").value;
   const err = $("loginError");
   $("loginOk").hidden = true;
-  if (!id || !pw) { err.textContent = "Please enter your username and password."; return; }
-  const u = db.users.find((x) => (x.username.toLowerCase() === id || x.email.toLowerCase() === id) && x.password === pw);
-  if (!u) { err.textContent = "Wrong username or password."; return; }
-  if (u.status === "pending") {
-    err.textContent = "Your account is still waiting for Admin approval. Please check back later.";
-    return;
-  }
-  if (u.role !== role) {
-    err.textContent = role === "admin" ? "This account is not an Admin account." : "This is an Admin account. Choose “Admin” below.";
-    return;
-  }
-  me = u;
-  sessionStorage.setItem(SESSION_KEY, u.id);
-  showApp();
+  err.textContent = "";
+  if (!login || !password) { err.textContent = "Please enter your username and password."; return; }
+  busy($("loginForm"), async () => {
+    try {
+      await api("login", { login, password, role });
+      $("loginPw").value = "";
+      showApp();
+    } catch (ex) {
+      err.textContent = ex.message;
+    }
+  });
 });
 // Toggle buttons: User/Admin on login, Student/Staff on sign up
 function pickToggle(b, group) {
@@ -793,21 +990,24 @@ $("signupForm").addEventListener("submit", (e) => {
   if (!name || !username || !email || !idNo || !pw) return (err.textContent = "Please fill in all fields.");
   if (!/^[A-Za-z0-9._-]{3,}$/.test(username)) return (err.textContent = "Username needs 3+ characters (letters, numbers, . _ -).");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return (err.textContent = "Please enter a valid email.");
-  const taken = (field, v) => db.users.some((u) => (u[field] || "").toLowerCase() === v.toLowerCase());
-  if (taken("username", username) || taken("email", username)) return (err.textContent = "That username is already taken.");
-  if (taken("email", email) || taken("username", email)) return (err.textContent = "That email already has an account.");
   if (idNo.length < 4) return (err.textContent = `Please enter your full ${signupType === "Student" ? "student number" : "employee ID"}.`);
-  if (taken("idNo", idNo)) return (err.textContent = "That ID number already has an account.");
   if (pw.length < 4) return (err.textContent = "Password needs at least 4 characters.");
   if (pw !== pw2) return (err.textContent = "Passwords don't match.");
+  err.textContent = "";
 
-  db.users.push({ id: uid(), name, username, email, idNo, password: pw, role: "user", type: signupType, status: "pending", created: Date.now() });
-  save();
-  $("signupForm").reset();
-  showAuth("login");
-  $("loginId").value = username;
-  $("loginOk").textContent = "Account submitted! The Admin will verify that you're from PUP Calauan. You can log in once it's approved.";
-  $("loginOk").hidden = false;
+  // The server checks that the username, email and ID number aren't already used.
+  busy($("signupForm"), async () => {
+    try {
+      await api("signup", { name, username, email, idNo, type: signupType, password: pw });
+      $("signupForm").reset();
+      showAuth("login");
+      $("loginId").value = username;
+      $("loginOk").textContent = "Account submitted! The Admin will verify that you're from PUP Calauan. You can log in once it's approved.";
+      $("loginOk").hidden = false;
+    } catch (ex) {
+      err.textContent = ex.message;
+    }
+  });
 });
 $("togglePw").addEventListener("click", () => {
   const show = $("loginPw").type === "password";
@@ -853,72 +1053,95 @@ document.addEventListener("click", (e) => {
     case "close": closeModal(); break;
     case "logout": logout(); break;
     case "rent": rentModal(tvById(id)); break;
-    case "contact":
-      openModal(`<h3>Contact the Admin</h3><p class="sub">We're happy to help with your rental.</p>
-        <div class="notif">${icon("headset")}<div><p><b>${esc(CONTACT.place)}</b></p><time>${esc(CONTACT.hours)}</time></div></div><br>
-        <div class="modal-actions"><button class="btn btn-maroon" data-action="close">Got it</button></div>`);
+    case "contact": contactModal(); break;
+    case "forgot": forgotModal(); break;
+    case "cancelRental": {
+      const r = db.rentals.find((x) => x.id === id);
+      const tvName = esc(tvById(r.tvId)?.name || "this TV");
+      const refundNote = r.paid ? ` It was already paid, so it will be marked <b>Refund due</b>.` : "";
+      if (me.role === "admin") {
+        reasonModal({
+          title: "Cancel this booking?",
+          text: `${esc(userById(r.userId)?.name || "The student")}'s booking of ${tvName} on ${fmtDate(r.date)} will be cancelled and the time will be free again.${refundNote}`,
+          label: "Reason (the student will see it)", placeholder: "e.g. Did not pick up the TV", button: "Cancel Booking", required: false,
+          onSubmit: (reason) => act("cancelRental", { id, reason }, { ok: "Booking cancelled." }),
+        });
+      } else {
+        confirmModal("Cancel your booking?", `Your booking of ${tvName} on ${fmtDate(r.date)}, ${timeRange(r)} will be cancelled.${r.paid ? " Get your refund at the ISKREEN desk." : ""}`,
+          () => act("cancelRental", { id }, { ok: "Booking cancelled." }));
+      }
       break;
+    }
+    case "refunded": case "undo": {
+      const step = btn.dataset.action;
+      btn.disabled = true;
+      act("rentalStep", { id, step }, { ok: step === "undo" ? "Last step undone." : "Marked as refunded." })
+        .finally(() => (btn.disabled = false));
+      break;
+    }
+    case "editUser": userModal(userById(id)); break;
+    case "resetPassword": {
+      const u = userById(id);
+      confirmModal("Reset password?", `${esc(u.name)} will get a temporary password and must choose a new one when they log in. Only do this after checking their ID.`, async () => {
+        try {
+          const res = await api("resetPassword", { id });
+          go("users");
+          openModal(`<h3>${icon("lock")} Temporary password</h3>
+            <p class="sub">Give this to <b>${esc(u.name)}</b> (username <b>${esc(u.username)}</b>). It's shown only once.</p>
+            <p class="temp-pw">${esc(res.tempPassword)}</p>
+            <div class="modal-actions"><button class="btn btn-maroon" data-action="close">Done</button></div>`);
+        } catch (ex) { toast(ex.message); }
+      });
+      break;
+    }
+    case "range": {
+      reportRange = id === "month" ? { from: monthStart(0), to: monthEnd(0) }
+        : id === "last" ? { from: monthStart(-1), to: monthEnd(-1) } : { from: "", to: "" };
+      go("reports");
+      break;
+    }
     case "addTv": tvModal(null); break;
     case "editTv": tvModal(tvById(id)); break;
     case "deleteTv": {
       const tv = tvById(id);
       if (activeCount(id)) { toast("This TV has active rentals. Mark them returned first."); break; }
-      confirmModal("Delete TV?", `${esc(tv.name)} will be removed from the list.`, () => {
-        db.tvs = db.tvs.filter((t) => t.id !== id); save(); go("tvs"); toast("TV deleted.");
-      });
+      confirmModal("Delete TV?", `${esc(tv.name)} will be removed from the list.`, () =>
+        act("deleteTv", { id }, { ok: "TV deleted." }));
       break;
     }
     case "paid": case "pickup": case "return": {
-      const r = db.rentals.find((x) => x.id === id);
-      const tvName = tvById(r.tvId)?.name || "your TV";
-      if (btn.dataset.action === "paid") {
-        r.paid = true; r.paidAt = Date.now();
-        notify(r.userId, `Payment of ${peso(total(r))} for ${tvName} received. Thank you!`);
-        toast("Marked as paid.");
-      } else if (btn.dataset.action === "pickup") {
-        r.pickedUp = true; r.pickedUpAt = Date.now();
-        notify(r.userId, `You picked up ${tvName}. Please return it by ${fmtDate(returnDate(r))}${r.start ? `, ${fmtTime(r.end)}` : ""}.`);
-        toast("Marked as picked up.");
-      } else {
-        r.status = "returned"; r.returnedAt = Date.now();
-        notify(r.userId, `Thanks for returning ${tvName}. See you again!`);
-        toast("Marked as returned.");
-      }
-      save(); go(view);
+      const step = btn.dataset.action;
+      btn.disabled = true;
+      act("rentalStep", { id, step }, {
+        ok: { paid: "Marked as paid.", pickup: "Marked as picked up.", return: "Marked as returned." }[step],
+      }).finally(() => (btn.disabled = false));
       break;
     }
     case "filter": rentalFilter = id; go("rentals"); break;
     case "addUser": userModal(); break;
     case "approveUser": {
       const u = userById(id);
-      delete u.status;
-      u.approvedAt = Date.now();
-      notify(u.id, `Welcome to ISKREEN, ${u.name}! Your account has been approved. You can now rent a TV for your class.`);
-      save(); go("users"); toast(`${u.name} approved.`);
+      btn.disabled = true;
+      act("approveUser", { id }, { ok: `${u.name} approved.` }).finally(() => (btn.disabled = false));
       break;
     }
     case "rejectUser": {
       const u = userById(id);
-      confirmModal("Reject this account?", `${esc(u.name)} (${esc(u.idNo || "no ID")}) will be removed and won't be able to log in.`, () => {
-        db.users = db.users.filter((x) => x.id !== id); save(); go("users"); toast("Account rejected.");
+      reasonModal({
+        title: "Reject this account?",
+        text: `${esc(u.name)} (${esc(u.idNo || "no ID")}) won't be able to log in. They'll see your reason when they try.`,
+        label: "Reason", placeholder: "e.g. Student number not found in PUP Calauan records", button: "Reject Account", required: true,
+        onSubmit: (reason) => act("rejectUser", { id, reason }, { ok: "Account rejected." }),
       });
       break;
     }
     case "deleteUser": {
       const u = userById(id);
       if (db.rentals.some((r) => r.userId === id && r.status === "active")) { toast("This user still has an active rental."); break; }
-      confirmModal("Remove user?", `${esc(u.name)} will no longer be able to log in.`, () => {
-        db.users = db.users.filter((x) => x.id !== id); save(); go("users"); toast("User removed.");
-      });
+      confirmModal("Remove user?", `${esc(u.name)} will no longer be able to log in.`, () =>
+        act("deleteUser", { id }, { ok: "User removed." }));
       break;
     }
-    case "reset":
-      confirmModal("Reset all data?", "Every TV, user and rental will go back to the demo data.", () => {
-        db = seed(); save();
-        me = userById(me.id) || userById("admin");
-        go("dashboard"); toast("Demo data restored.");
-      });
-      break;
   }
 });
 
@@ -926,7 +1149,12 @@ document.addEventListener("click", (e) => {
 document.addEventListener("input", (e) => {
   if (e.target.id === "rentDate") fillStartTimes();
   if (e.target.id === "rentStart") fillEndTimes();
-  if (["rentDays", "rentDate", "rentStart", "rentEnd"].includes(e.target.id)) updateRentTotal();
+  if (["rentDate", "rentStart", "rentEnd"].includes(e.target.id)) updateRentTotal();
+  if (e.target.id === "repFrom" || e.target.id === "repTo") {
+    reportRange = { from: $("repFrom").value, to: $("repTo").value };
+    go("reports");
+    return;
+  }
   if (e.target.id === "tvSearch") {
     const q = e.target.value.trim().toLowerCase();
     $("tvResults").innerHTML = tvCards(db.tvs.filter((t) => t.name.toLowerCase().includes(q)));
@@ -943,21 +1171,29 @@ document.addEventListener("submit", (e) => {
   if (f.id === "rentForm") {
     const tv = tvById(f.dataset.id);
     const date = $("rentDate").value;
-    const days = parseInt($("rentDays").value);
     if (!date || date < isoDate(0)) return toast("Please pick today or a future date.");
-    if (!(days >= 1 && days <= 30)) return toast("Rent for 1 to 30 days.");
     const start = $("rentStart").value, end = $("rentEnd").value;
     if (!start || !end) return toast("Please choose a start and end time.");
     if (toMin(end) <= toMin(start)) return toast("End time must be after the start time.");
     if (date === isoDate(0) && toMin(start) < nowMin() - STEP) return toast("That start time has already passed.");
-    const slot = { date, days, start, end };
+    const slot = { date, days: 1, start, end };
     if (unitsBusy(tv.id, slot) >= tv.units) {
       checkSlot();
       return toast("Already booked at that time. Please choose another time.");
     }
-    db.rentals.push({ id: uid(), userId: me.id, tvId: tv.id, date, days, start, end, price: tv.price, status: "active", created: Date.now() });
-    notify(me.id, `Your rental of ${tv.name} is confirmed for ${fmtDate(date)}, ${fmtTime(start)} – ${fmtTime(end)}${days > 1 ? ` (${days} days)` : ""}. Total: ${peso(tv.price * days)}.`);
-    save(); closeModal(); go("rentals"); toast("Rental confirmed! 🎉");
+    // The server checks again (someone else may have just booked it) and saves the rental.
+    busy(f, async () => {
+      try {
+        await api("rent", { tvId: tv.id, date, start, end });
+        closeModal(); go("rentals"); toast("Rental confirmed! 🎉");
+      } catch (ex) {
+        if (ex.status === 409) {
+          try { await api("state"); } catch {}   // get the latest bookings so the warning shows them
+          checkSlot();
+        }
+        toast(ex.message);
+      }
+    });
   }
 
   if (f.id === "tvForm") {
@@ -970,27 +1206,83 @@ document.addEventListener("submit", (e) => {
     const existing = tvById(f.dataset.id);
     const inUse = existing ? existing.units - available(existing) : 0;
     if (units < inUse) return ($("tvError").textContent = `${inUse} unit(s) are in use right now.`);
-    const data = { name, price, units, screen: $("tvScreen").value };
-    existing ? Object.assign(existing, data) : db.tvs.push({ id: uid(), ...data });
-    save(); closeModal(); go("tvs"); toast(existing ? "TV updated." : "TV added.");
+    const data = { id: existing?.id, name, price, units, screen: $("tvScreen").value };
+    busy(f, async () => {
+      try {
+        await api("saveTv", data);
+        closeModal(); go("tvs"); toast(existing ? "TV updated." : "TV added.");
+      } catch (ex) { $("tvError").textContent = ex.message; }
+    });
   }
 
   if (f.id === "userForm") {
-    const name = $("nuName").value.trim(), username = $("nuUser").value.trim(), pw = $("nuPw").value;
-    const email = $("nuEmail").value.trim(), err = $("nuError");
-    if (!name || !username || !pw) return (err.textContent = "Name, username and password are required.");
-    if (pw.length < 4) return (err.textContent = "Password needs at least 4 characters.");
-    if (db.users.some((u) => u.username.toLowerCase() === username.toLowerCase())) return (err.textContent = "That username is already taken.");
-    db.users.push({ id: uid(), name, username, email: email || "—", idNo: $("nuIdNo").value.trim().toUpperCase(), password: pw, role: "user", type: $("nuType").value });
-    save(); closeModal(); go("users"); toast("User created.");
+    const editing = f.dataset.id;
+    const name = $("nuName").value.trim(), email = $("nuEmail").value.trim(), err = $("nuError");
+    const common = { name, email, idNo: $("nuIdNo").value.trim(), type: $("nuType").value };
+    let action, data;
+    if (editing) {
+      if (!name) return (err.textContent = "Enter the full name.");
+      action = "updateUser"; data = { id: editing, ...common };
+    } else {
+      const username = $("nuUser").value.trim(), pw = $("nuPw").value;
+      if (!name || !username || !pw) return (err.textContent = "Name, username and password are required.");
+      if (pw.length < 4) return (err.textContent = "Password needs at least 4 characters.");
+      action = "addUser"; data = { username, password: pw, ...common };
+    }
+    busy(f, async () => {
+      try {
+        await api(action, data);
+        closeModal(); go("users"); toast(editing ? "User updated." : "User created.");
+      } catch (ex) { err.textContent = ex.message; }
+    });
+  }
+
+  if (f.id === "settingsForm") {
+    const err = $("setError");
+    const data = { contact_place: $("setPlace").value.trim(), contact_hours: $("setHours").value.trim(), contact_info: $("setInfo").value.trim() };
+    if (!data.contact_place) return (err.textContent = "Enter where students can find the Admin.");
+    busy(f, async () => {
+      try {
+        await api("saveSettings", data);
+        err.textContent = ""; toast("Contact details saved.");
+      } catch (ex) { err.textContent = ex.message; }
+    });
+  }
+
+  if (f.id === "newPwForm") {
+    const err = $("npError"), min = me.role === "admin" ? 8 : 4;
+    if ($("npNew").value.length < min) return (err.textContent = `New password needs at least ${min} characters.`);
+    if ($("npNew").value !== $("npNew2").value) return (err.textContent = "The new passwords don't match.");
+    busy(f, async () => {
+      try {
+        await api("changePassword", { old: $("npOld").value, new: $("npNew").value });
+        modalLocked = false; closeModal(); go(view); toast("Password saved. You're all set!");
+      } catch (ex) { err.textContent = ex.message; }
+    });
+  }
+
+  if (f.id === "forgotForm") {
+    const login = $("fgLogin").value.trim();
+    if (!login) return ($("fgError").textContent = "Enter your username, email or ID number.");
+    busy(f, async () => {
+      try {
+        await api("requestReset", { login });
+        openModal(`<h3>Request sent</h3>
+          <p class="sub">If that account exists, the Admin can now reset its password. Bring your school ID to the ISKREEN desk to get a temporary password.</p>
+          <div class="modal-actions"><button class="btn btn-maroon" data-action="close">OK</button></div>`);
+      } catch (ex) { $("fgError").textContent = ex.message; }
+    });
   }
 
   if (f.id === "pwForm") {
     const err = $("pwError");
-    if ($("pwOld").value !== me.password) return (err.textContent = "Current password is incorrect.");
     if ($("pwNew").value.length < 4) return (err.textContent = "New password needs at least 4 characters.");
-    me.password = $("pwNew").value;
-    save(); f.reset(); err.textContent = ""; toast("Password updated.");
+    busy(f, async () => {
+      try {
+        await api("changePassword", { old: $("pwOld").value, new: $("pwNew").value });
+        f.reset(); err.textContent = ""; toast("Password updated.");
+      } catch (ex) { err.textContent = ex.message; }
+    });
   }
 });
 

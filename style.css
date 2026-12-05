@@ -501,3 +501,38 @@ tbody tr:hover td { background: #fffaf5; }
   .tv-grid { grid-template-columns: 1fr; }
   .grid-2 { grid-template-columns: 1fr; }
 }
+
+/* =================== Cancel / undo / reset / reports =================== */
+.undo-btn { display: inline-block; margin-top: 6px; font-size: .75rem; color: var(--muted); text-decoration: underline; padding: 2px 0; }
+.undo-btn:hover { color: var(--maroon); }
+.forgot-row { text-align: right; margin: -6px 0 -4px; font-size: .82rem; }
+.temp-pw { font-family: Consolas, "Courier New", monospace; font-size: 1.8rem; font-weight: 700; letter-spacing: 3px; text-align: center;
+  background: var(--cream); color: var(--maroon); border: 2px dashed #e9c98a; border-radius: 12px; padding: 14px; margin: 4px 0 18px; user-select: all; }
+.count.muted { background: var(--grey-soft); color: #555; }
+.field textarea { border: 1.5px solid var(--border); border-radius: 10px; padding: 10px 12px; font: inherit; resize: vertical; outline: 0; }
+.field textarea:focus { border-color: var(--maroon); }
+.modal-box h3 { display: flex; align-items: center; gap: 8px; }
+.range-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.range-row .field { margin-bottom: 0; }
+.range-row .filter-chips { margin-bottom: 6px; }
+.report-head .hint { margin: 12px 0 0; }
+.print-only { display: none; }
+
+@media print {
+  @page { margin: 12mm; }
+  body { background: #fff; font-size: 11px; }
+  .sidebar, .topbar, .scrim, .toast, .modal, .no-print, .undo-btn { display: none !important; }
+  .app, .main, .content { display: block; padding: 0; background: #fff; }
+  .card { box-shadow: none; border: 1px solid #ddd; break-inside: avoid; margin-bottom: 10px; padding: 12px; }
+  .print-only { display: block; margin-bottom: 4px; }
+  .stats { grid-template-columns: repeat(4, 1fr) !important; }
+  .table-wrap { overflow: visible; }
+  .table-wrap table, .table-wrap tr, .table-wrap td { display: table-cell; }
+  .table-wrap table { display: table; width: 100%; }
+  .table-wrap thead { display: table-header-group !important; }
+  .table-wrap tbody { display: table-row-group; }
+  .table-wrap tr { display: table-row; border: 0; }
+  .table-wrap td { display: table-cell; border-bottom: 1px solid #eee; padding: 4px 6px; text-align: left; white-space: normal; }
+  .table-wrap td::before { display: none !important; }
+  .pill { border: 1px solid #ccc; }
+}

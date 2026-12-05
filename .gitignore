@@ -1,1 +1,10 @@
 old-version/
+
+# MySQL password - never upload
+api/config.php
+
+# Database backups contain all user data
+backups/
+
+# Editor settings
+.vscode/
