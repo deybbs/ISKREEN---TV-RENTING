@@ -6,8 +6,8 @@
 
 // From Supabase: Project Settings → API (or "Connect"). The anon key is meant to be public;
 // the database only lets it call the ISKREEN function, which checks every rule.
-const SUPABASE_URL = "";        // e.g. "https://abcdefghijklm.supabase.co"
-const SUPABASE_ANON_KEY = "";   // the "anon" / "public" key (starts with eyJ... or sb_publishable_...)
+const SUPABASE_URL = "https://uhzemtjcrhjogpspbqft.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_Ek25vaCH8fqY16AtlypFOw_s3qC7u4u";   // publishable key — safe to be public
 const USE_SUPABASE = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 const TOKEN_KEY = "iskreen_session_token";
 
@@ -124,7 +124,9 @@ async function supabaseApi(action, data) {
   try {
     res = await fetch(`${SUPABASE_URL.replace(/\/+$/, "")}/rest/v1/rpc/iskreen_api`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
+      // New "sb_publishable_..." keys go only in the apikey header; old "eyJ..." anon keys also as Bearer.
+      headers: Object.assign({ "Content-Type": "application/json", apikey: SUPABASE_ANON_KEY },
+        SUPABASE_ANON_KEY.startsWith("eyJ") ? { Authorization: `Bearer ${SUPABASE_ANON_KEY}` } : {}),
       body: JSON.stringify({ p_action: action, p_token: localStorage.getItem(TOKEN_KEY), p_data: data || {} }),
     });
   } catch {
