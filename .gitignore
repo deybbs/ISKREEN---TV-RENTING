@@ -8,3 +8,6 @@ backups/
 
 # Editor settings
 .vscode/
+
+# Files prepared for web hosting (contain your data)
+deploy/

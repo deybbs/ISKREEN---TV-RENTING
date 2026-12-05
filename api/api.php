@@ -337,10 +337,10 @@ try {
     if (db_in_transaction()) db()->rollBack();
     $msg = $e->getMessage();
     if (str_contains($msg, 'Access denied') || str_contains($msg, 'Unknown database') || str_contains($msg, 'Connection refused') || str_contains($msg, 'No connection')) {
-        fail("Can't connect to the ISKREEN database. Check that MySQL is running and that api/config.php has the right password, then run setup-database.bat.", 500);
+        fail("Can't connect to the ISKREEN database. Check that MySQL is running and that the database details in api/config.php are right.", 500);
     }
     if (str_contains($msg, 'Unknown column') || str_contains($msg, "doesn't exist")) {
-        fail('The database needs an update. Run setup-database.bat, then try again.', 500);
+        fail('The database needs an update. On the laptop run setup-database.bat; online, import the newest database file. Then try again.', 500);
     }
     if ((string)$e->getCode() === '23000') fail('That username, email or ID number is already used.', 409);
     error_log('ISKREEN API: ' . $msg);

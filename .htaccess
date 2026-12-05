@@ -1,0 +1,12 @@
+# ISKREEN — protects private files when the site runs on an Apache web host
+# (InfinityFree and most PHP hosts). PHP's built-in server ignores this file.
+
+Options -Indexes
+
+# Block the database password file, scripts and notes from being opened in a browser.
+<FilesMatch "(^config.*\.php$|\.(bat|md|sql|log|ps1)$|^\.)">
+  Require all denied
+</FilesMatch>
+
+# These folders should never be uploaded, but block them in case they are.
+RedirectMatch 404 /(database|backups|deploy|old-version|\.git|\.github|\.vscode)(/|$)

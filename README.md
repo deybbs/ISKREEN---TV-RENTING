@@ -60,7 +60,15 @@ To restore: MySQL Workbench → *Server → Data Import → Import from Self-Con
 
 ## Putting it online
 
-`start-iskreen.bat` uses PHP's built-in server, which is fine for a laptop on a local network. For students to use it from anywhere, upload the project to a web host with **PHP 8 + MySQL** (Apache or Nginx with HTTPS), create the database there, and fill in `api/config.php` with the host's MySQL details.
+GitHub Pages can't run PHP or MySQL, so the working system goes on a **PHP 8 + MySQL web host** (free example: InfinityFree).
+
+1. Double-click **`export-for-hosting.bat`**. It creates a `deploy/` folder (not uploaded to GitHub) with:
+   - `iskreen-upload.zip`: the website files to upload into the host's `htdocs` folder,
+   - `iskreen-database.sql`: your database, to import in the host's phpMyAdmin,
+   - `HOW-TO-UPLOAD.txt`: step-by-step instructions.
+2. Follow `HOW-TO-UPLOAD.txt`, then put your live address in `LIVE_SITE_URL` at the top of `script.js`. Visitors who open the GitHub Pages link are then sent to the working site.
+
+The `.htaccess` file stops visitors from opening `api/config.php` and other private files on the host.
 
 ## Project structure
 
@@ -73,5 +81,7 @@ api/config.example.php              Template for api/config.php (database login)
 database/schema.sql                 Database tables
 database/setup.php                  Creates / upgrades the database
 database/backup.php                 Saves a backup with mysqldump
+database/export-for-hosting.php     Prepares files and data for a web host
+.htaccess                           Protects private files on an Apache web host
 *.bat                               Double-click shortcuts for Windows
 ```

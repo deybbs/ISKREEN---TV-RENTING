@@ -58,7 +58,10 @@ function str(array $in, string $key): string {
 function start_session(): void {
     if (session_status() === PHP_SESSION_ACTIVE) return;
     session_name('ISKREENSESSID');
-    session_set_cookie_params(['httponly' => true, 'samesite' => 'Lax', 'path' => '/']);
+    // On an HTTPS host the login cookie is only ever sent over HTTPS.
+    $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+          || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
+    session_set_cookie_params(['httponly' => true, 'samesite' => 'Lax', 'path' => '/', 'secure' => $https]);
     session_start();
 }
 

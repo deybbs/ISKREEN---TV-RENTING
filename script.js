@@ -10,8 +10,13 @@ const API_URL = ["5500", "5501"].includes(location.port)
   : "api/api.php";
 const START_HINT = "Double-click start-iskreen.bat and keep its black window open.";
 
+// The live ISKREEN site on your PHP + MySQL web host, e.g. "https://iskreen.infinityfreeapp.com".
+// When this is filled in, visitors who open the GitHub Pages link are sent there automatically.
+const LIVE_SITE_URL = "";
+
 // The GitHub Pages copy can't run PHP or MySQL, so it can only show the design.
 const IS_STATIC_PREVIEW = /\.github\.io$/i.test(location.hostname);
+if (IS_STATIC_PREVIEW && LIVE_SITE_URL) location.replace(LIVE_SITE_URL);
 
 // ---------------------------------------------------------------- Icons
 const S = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
@@ -226,7 +231,7 @@ async function start() {
   paintIcons();
   if (IS_STATIC_PREVIEW) {
     showLogin();
-    $("loginError").textContent = "This GitHub Pages copy only shows the design. Logging in needs the ISKREEN server (PHP + MySQL) — see the README on GitHub.";
+    $("loginError").textContent = "This GitHub Pages copy only shows the design. The working ISKREEN site runs on a PHP + MySQL host — see the README on GitHub.";
     return;
   }
   try {
