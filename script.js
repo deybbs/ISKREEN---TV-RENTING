@@ -272,6 +272,7 @@ const NAV = {
     ["rentals", "calendar", "Manage Rentals"],
     ["users", "users", "Users"],
     ["reports", "chart", "Reports"],
+    ["history", "search", "History"],
     ["settings", "gear", "Settings"],
   ],
 };
@@ -486,6 +487,7 @@ function rentalActions(r) {
   return (btns.length ? `<div class="row-actions">${btns.join("")}</div>` : `<span class="done">${icon("check")} Complete</span>`) + undo;
 }
 let rentalFilter = "all";
+let historyTv = "all";   // History page: which TV to show ("all" or a TV id)
 
 const ADMIN_VIEWS = {
   dashboard() {
@@ -706,6 +708,48 @@ const ADMIN_VIEWS = {
           <td>${fmtDate(r.date)}</td><td>${timeRange(r)}</td><td>${peso(total(r))}</td>
           <td>${payPill(r)}</td><td>${statusPill(r)}</td></tr>`).join("")}</tbody></table></div>`
       : `<div class="empty">${icon("calendar")}<p>No rentals in this period.</p></div>`}
+    </section>`;
+  },
+
+  history() {
+    // Every TV that has rentals, including TVs that were removed later.
+    const tvName = (id) => db.tvs.find((t) => String(t.id) === String(id))?.name;
+    const removed = [...new Set(db.rentals.map((r) => String(r.tvId)))].filter((id) => !tvName(id));
+    if (historyTv !== "all" && !tvName(historyTv) && !removed.includes(historyTv)) historyTv = "all";
+    const showAll = historyTv === "all";
+    const list = db.rentals
+      .filter((r) => showAll || String(r.tvId) === historyTv)
+      .sort((a, b) => b.date.localeCompare(a.date) || (b.start || "").localeCompare(a.start || "") || b.created - a.created);
+    const borrowers = new Set(list.map((r) => r.userId)).size;
+    return `
+    <section class="card">
+      <div class="card-head">
+        <h2 class="card-title">${icon("search")} Rental History</h2>
+      </div>
+      <div class="range-row">
+        <div class="field"><label for="historyTv">TV name</label>
+          <select id="historyTv">
+            <option value="all">All TVs</option>
+            ${db.tvs.map((t) => `<option value="${esc(t.id)}" ${String(t.id) === historyTv ? "selected" : ""}>${esc(t.name)}</option>`).join("")}
+            ${removed.map((id) => `<option value="${esc(id)}" ${id === historyTv ? "selected" : ""}>Removed TV #${esc(id)}</option>`).join("")}
+          </select>
+        </div>
+      </div>
+      <p class="hint">${showAll ? "All TVs" : `<b>${esc(tvName(historyTv) || "Removed TV")}</b>`}:
+        ${list.length} rental(s) by ${borrowers} borrower(s).</p>
+      ${list.length ? `<div class="table-wrap"><table>
+        <thead><tr><th>Borrower</th><th>ID Number</th>${showAll ? "<th>TV Model</th>" : ""}<th>Rent Date</th><th>Time</th><th>Booked On</th><th>Payment</th><th>Status</th></tr></thead>
+        <tbody>${list.map((r) => {
+          const u = userById(r.userId);
+          return `<tr>
+          <td><b>${esc(u?.name || "Deleted user")}</b>${u?.username ? `<br><small class="stock">${esc(u.username)}</small>` : ""}</td>
+          <td>${esc(u?.idNo || "—")}</td>
+          ${showAll ? `<td>${esc(tvName(r.tvId) || "Removed TV")}</td>` : ""}
+          <td>${fmtDate(r.date)}</td><td>${timeRange(r)}</td>
+          <td>${r.created ? new Date(r.created).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "—"}</td>
+          <td>${payPill(r)}</td><td>${statusPill(r)}</td></tr>`;
+        }).join("")}</tbody></table></div>`
+      : `<div class="empty">${icon("calendar")}<p>${showAll ? "No rentals yet." : "No one has rented this TV yet."}</p></div>`}
     </section>`;
   },
 
@@ -1203,6 +1247,11 @@ document.addEventListener("input", (e) => {
   if (e.target.id === "repFrom" || e.target.id === "repTo") {
     reportRange = { from: $("repFrom").value, to: $("repTo").value };
     go("reports");
+    return;
+  }
+  if (e.target.id === "historyTv") {
+    historyTv = e.target.value;
+    go("history");
     return;
   }
   if (e.target.id === "tvSearch") {
