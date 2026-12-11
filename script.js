@@ -347,9 +347,9 @@ function tvCards(list) {
   if (!list.length) return `<div class="empty">${icon("tv")}<p>No TVs match your search.</p></div>`;
   return `<div class="tv-grid">${list.map((tv) => {
     const left = available(tv);
-    return `<article class="tv-card">
+    return `<article class="tv-card" data-action="specs" data-id="${tv.id}" title="Tap to see the specs">
       ${tvVisual(tv)}
-      <h4>${esc(tv.name)}</h4>
+      <h4>${esc(tv.name)} <small class="spec-link">${icon("search")} Specs</small></h4>
       <p class="price">${peso(tv.price)} <small>/ day</small></p>
       <p class="stock ${left ? "" : "out"}">${left ? (tv.units > 1 ? `${left} of ${tv.units} free right now` : "Available right now") : "In use now · book a later time"}</p>
       <button class="btn btn-maroon btn-sm" data-action="rent" data-id="${tv.id}">${icon("calendar")} Rent Now</button>
@@ -868,6 +868,27 @@ function reasonModal({ title, text, label, placeholder, button, required, onSubm
   };
 }
 
+// Specs of a TV, shown when a user taps its card. Each line the Admin typed is one spec;
+// "Label: value" lines are shown as a two-column list.
+function specsModal(tv) {
+  const lines = String(tv.specs || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const left = available(tv);
+  openModal(`
+    <h3>${icon("tv")} ${esc(tv.name)}</h3>
+    <p class="sub">${peso(tv.price)} per day · ${left ? (tv.units > 1 ? `${left} of ${tv.units} free right now` : "Available right now") : "In use now · book a later time"}</p>
+    <div class="modal-tv">${tvVisual(tv)}</div>
+    ${lines.length ? `<dl class="spec-list">${lines.map((l) => {
+      const i = l.indexOf(":");
+      return i > 0
+        ? `<div><dt>${esc(l.slice(0, i).trim())}</dt><dd>${esc(l.slice(i + 1).trim())}</dd></div>`
+        : `<div><dd class="full">${esc(l)}</dd></div>`;
+    }).join("")}</dl>` : `<p class="hint">No specs added for this TV yet. Ask the Admin for details.</p>`}
+    <div class="modal-actions">
+      <button type="button" class="btn btn-ghost" data-action="close">Close</button>
+      <button type="button" class="btn btn-maroon" data-action="rent" data-id="${tv.id}">${icon("calendar")} Rent Now</button>
+    </div>`);
+}
+
 function rentModal(tv) {
   openModal(`
     <h3>Rent ${esc(tv.name)}</h3>
@@ -968,6 +989,8 @@ function tvModal(tv) {
       </div>
       <div class="field"><label for="tvScreen">Card picture</label>
         <select id="tvScreen">${screens.map((s) => `<option ${tv?.screen === s ? "selected" : ""}>${s}</option>`).join("")}</select></div>
+      <div class="field"><label for="tvSpecs">Specs (one per line, shown to users)</label>
+        <textarea id="tvSpecs" rows="5" maxlength="1000" placeholder="Screen size: 43 inches&#10;Resolution: 4K UHD&#10;Smart TV: Netflix, YouTube&#10;Ports: 2 HDMI, 1 USB&#10;Includes: remote, power cable">${esc(tv?.specs || "")}</textarea></div>
       <p class="form-error" id="tvError"></p><br>
       <div class="modal-actions">
         <button type="button" class="btn btn-ghost" data-action="close">Cancel</button>
@@ -1147,6 +1170,7 @@ document.addEventListener("click", (e) => {
     case "close": closeModal(); break;
     case "logout": logout(); break;
     case "rent": rentModal(tvById(id)); break;
+    case "specs": specsModal(tvById(id)); break;
     case "contact": contactModal(); break;
     case "forgot": forgotModal(); break;
     case "cancelRental": {
@@ -1305,7 +1329,7 @@ document.addEventListener("submit", (e) => {
     const existing = tvById(f.dataset.id);
     const inUse = existing ? existing.units - available(existing) : 0;
     if (units < inUse) return ($("tvError").textContent = `${inUse} unit(s) are in use right now.`);
-    const data = { id: existing?.id, name, price, units, screen: $("tvScreen").value };
+    const data = { id: existing?.id, name, price, units, screen: $("tvScreen").value, specs: $("tvSpecs").value.trim() };
     busy(f, async () => {
       try {
         await api("saveTv", data);

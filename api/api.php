@@ -218,15 +218,16 @@ try {
             $price = (int)($in['price'] ?? 0);
             $units = (int)($in['units'] ?? 0);
             $screen = in_array($in['screen'] ?? '', ['city', 'mountain', 'wave', 'sunset'], true) ? $in['screen'] : 'city';
+            $specs = mb_substr(trim((string)($in['specs'] ?? '')), 0, 1000);
             if ($name === '' || mb_strlen($name) > 60) fail('Enter the TV model name (up to 60 characters).');
             if ($price < 1) fail('Enter a price greater than 0.');
             if ($units < 1) fail('Enter at least 1 unit.');
             if ($id) {
                 $inUse = units_in_use_now($id);
                 if ($units < $inUse) fail("$inUse unit(s) are in use right now.");
-                db()->prepare('UPDATE tvs SET name = ?, price_per_day = ?, units = ?, screen = ? WHERE id = ?')->execute([$name, $price, $units, $screen, $id]);
+                db()->prepare('UPDATE tvs SET name = ?, price_per_day = ?, units = ?, screen = ?, specs = ? WHERE id = ?')->execute([$name, $price, $units, $screen, $specs, $id]);
             } else {
-                db()->prepare('INSERT INTO tvs (name, price_per_day, units, screen) VALUES (?, ?, ?, ?)')->execute([$name, $price, $units, $screen]);
+                db()->prepare('INSERT INTO tvs (name, price_per_day, units, screen, specs) VALUES (?, ?, ?, ?, ?)')->execute([$name, $price, $units, $screen, $specs]);
             }
             reply(state($admin));
         }
@@ -460,7 +461,7 @@ function state(?array $me): array {
 
     $tvs = array_map(fn($t) => [
         'id' => (string)$t['id'], 'name' => $t['name'], 'price' => (int)$t['price_per_day'],
-        'units' => (int)$t['units'], 'screen' => $t['screen'],
+        'units' => (int)$t['units'], 'screen' => $t['screen'], 'specs' => (string)($t['specs'] ?? ''),
     ], $pdo->query('SELECT * FROM tvs ORDER BY id')->fetchAll());
 
     $sql = 'SELECT id, user_id, tv_id, rent_date, days, TIME_FORMAT(start_time, "%H:%i") AS start_hm,

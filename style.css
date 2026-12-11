@@ -31,7 +31,7 @@ body {
   line-height: 1.45;
 }
 button { font: inherit; cursor: pointer; border: 0; background: none; color: inherit; }
-input, select { font: inherit; color: inherit; }
+input, select, textarea { font: inherit; color: inherit; }
 :focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 svg { display: block; }
 [data-icon] { display: inline-grid; place-items: center; flex-shrink: 0; }
@@ -316,8 +316,8 @@ tbody tr:hover td { background: #fffaf5; }
 /* Forms (modal & account) */
 .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
 .field label { font-size: .85rem; font-weight: 600; }
-.field input, .field select { border: 1.5px solid var(--border); border-radius: 10px; padding: 10px 12px; background: #fff; outline: 0; }
-.field input:focus, .field select:focus { border-color: var(--maroon); }
+.field input, .field select, .field textarea { border: 1.5px solid var(--border); border-radius: 10px; padding: 10px 12px; background: #fff; outline: 0; }
+.field input:focus, .field select:focus, .field textarea:focus { border-color: var(--maroon); }
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .total-box { background: var(--cream); border-radius: 12px; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; margin: 4px 0 18px; }
 .total-box strong { color: var(--maroon); font-size: 1.4rem; }
@@ -489,7 +489,7 @@ tbody tr:hover td { background: #fffaf5; }
   .modal { align-items: end; padding: 0; }
   .modal-box { width: 100%; border-radius: 20px 20px 0 0; padding: 22px 18px calc(18px + env(safe-area-inset-bottom)); max-height: 90vh; }
   .modal-actions .btn { flex: 1; white-space: nowrap; padding: 11px 10px; }
-  .field input, .field select { font-size: 16px; }
+  .field input, .field select, .field textarea { font-size: 16px; }
   .grid-2 { grid-template-columns: 1fr 1fr; gap: 10px; }
   .slot-alert { font-size: .8rem; }
 
@@ -536,3 +536,15 @@ tbody tr:hover td { background: #fffaf5; }
   .table-wrap td::before { display: none !important; }
   .pill { border: 1px solid #ccc; }
 }
+
+/* TV specs: users tap a TV card to see them */
+.tv-card[data-action="specs"] { cursor: pointer; }
+.tv-card h4 .spec-link { display: inline-flex; align-items: center; gap: 3px; font-size: .72rem; font-weight: 600; color: var(--maroon); white-space: nowrap; }
+.tv-card h4 .spec-link svg { width: 12px; height: 12px; }
+.field textarea { resize: vertical; min-height: 96px; }
+.spec-list { margin: 4px 0 18px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.spec-list > div { display: grid; grid-template-columns: 40% 1fr; gap: 10px; padding: 10px 14px; font-size: .9rem; }
+.spec-list > div:nth-child(odd) { background: var(--cream, #fdf6e9); }
+.spec-list dt { color: var(--muted); }
+.spec-list dd { font-weight: 600; margin: 0; }
+.spec-list dd.full { grid-column: 1 / -1; font-weight: 500; }

@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS tvs (
   price_per_day INT UNSIGNED  NOT NULL DEFAULT 100 COMMENT 'Pesos',
   units         INT UNSIGNED  NOT NULL DEFAULT 1,
   screen        VARCHAR(20)   NOT NULL DEFAULT 'city' COMMENT 'Picture style shown on the TV card',
+  specs         TEXT NULL COMMENT 'Specs shown to users, one per line',
   created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 

@@ -56,6 +56,7 @@ function migrate(PDO $pdo): array {
     foreach ($rentalCols as $col => $def) {
         if (!column_exists($pdo, 'rentals', $col)) { $pdo->exec("ALTER TABLE rentals ADD COLUMN $col $def"); $done[] = "added rentals.$col"; }
     }
+    if (!column_exists($pdo, 'tvs', 'specs')) { $pdo->exec("ALTER TABLE tvs ADD COLUMN specs TEXT NULL AFTER screen"); $done[] = "added tvs.specs"; }
     // An admin still using the starting password must pick a new one at next login.
     foreach ($pdo->query("SELECT id, password_hash FROM users WHERE role = 'admin' AND must_change_password = 0")->fetchAll() as $a) {
         if (password_verify('admin123', $a['password_hash'])) {

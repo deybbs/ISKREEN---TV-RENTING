@@ -44,6 +44,7 @@ create table if not exists iskreen.tvs (
   screen        text not null default 'city',
   created_at    timestamptz not null default now()
 );
+alter table iskreen.tvs add column if not exists specs text not null default '';
 
 create table if not exists iskreen.rentals (
   id            serial primary key,
@@ -221,7 +222,7 @@ begin
     'users', coalesce((select jsonb_agg(iskreen.user_json(u) order by u.created_at, u.id)
                          from iskreen.users u where is_admin or u.id = me.id), '[]'::jsonb),
     'tvs', coalesce((select jsonb_agg(jsonb_build_object('id', t.id::text, 'name', t.name, 'price', t.price_per_day,
-                                                         'units', t.units, 'screen', t.screen) order by t.id)
+                                                         'units', t.units, 'screen', t.screen, 'specs', t.specs) order by t.id)
                        from iskreen.tvs t), '[]'::jsonb),
     'rentals', coalesce((select jsonb_agg(iskreen.rental_json(r, is_admin or r.user_id = me.id) order by r.created_at desc, r.id desc)
                            from iskreen.rentals r where is_admin or r.user_id = me.id or r.status = 'active'), '[]'::jsonb),
@@ -502,11 +503,12 @@ begin
         perform iskreen.fail(iskreen.units_in_use_now(v_id) || ' unit(s) are in use right now.');
       end if;
       update tvs set name = v_name, price_per_day = v_price, units = v_units,
+                     specs = left(btrim(coalesce(d->>'specs', '')), 1000),
                      screen = case when d->>'screen' in ('city','mountain','wave','sunset') then d->>'screen' else 'city' end
        where id = v_id;
     else
-      insert into tvs (name, price_per_day, units, screen)
-      values (v_name, v_price, v_units, case when d->>'screen' in ('city','mountain','wave','sunset') then d->>'screen' else 'city' end);
+      insert into tvs (name, price_per_day, units, specs, screen)
+      values (v_name, v_price, v_units, left(btrim(coalesce(d->>'specs', '')), 1000), case when d->>'screen' in ('city','mountain','wave','sunset') then d->>'screen' else 'city' end);
     end if;
     return iskreen.state(me);
 
